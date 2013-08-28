@@ -1,3 +1,5 @@
+#!/usr/bin/env python
+
 """
 Unit tests for the doorstop.main module.
 """
@@ -5,11 +7,11 @@ Unit tests for the doorstop.main module.
 import unittest
 
 
-class TestRun(unittest.TestCase):  # pylint: disable=R0904
-    """Tests for the Veracity wrapper function."""  # pylint: disable=C0103
+class TestModule(unittest.TestCase):  # pylint: disable=R0904
+    """Tests for the doorstop.main module."""  # pylint: disable=C0103
 
-    def test_exception(self):
-        """Verify a VeracityException is raised on an invalid call."""
+    def test_tbd(self):
+        """Verify TBD."""
         assert True
 
 
