@@ -1,19 +1,16 @@
-Introduction
-============
+Doorstop
+========
 
-Doorstop is a tool to manage the storage of textual requirements alongside
-source code in version control.
+Doorstop is a tool to manage the storage of textual requirements
+alongside source code in version control.
 
-Each requirement item is stored as a YAML file in a designated directory.
-The items in each designated directory form a document. Document items can
-be linked to one another to form a document hierarchy. Doorstop provides
-mechanisms for modifying this hierarchy, checking the tree for consistency,
-and publishing documents in several formats.
-
-.. NOTE::
-   0.0.x releases are experimental and interfaces will likely change.
-
-
+| Each requirement item is stored as a YAML file in a designated
+directory.
+| The items in each designated directory form a document.
+| Document items can be linked to one another to form a document
+hierarchy.
+| Doorstop provides mechanisms for modifying this hierarchy, checking
+the tree for consistency, and publishing documents in several formats.
 
 Getting Started
 ===============
@@ -21,27 +18,31 @@ Getting Started
 Requirements
 ------------
 
-* Python 3.3
-* A version control system for requirements storage
-
+-  Python 3.3
+-  A version control system for requirements storage
 
 Installation
 ------------
 
-Doorstop can be installed with ``pip``::
+Doorstop can be installed with ``pip``:
 
-    $ pip install Doorstop
+::
 
-After installation, Doorstop is available on the command-line::
+    pip install Doorstop
 
-    $ doorstop --help
+After installation, Doorstop is available on the command-line:
 
-And the package is available under the name ``doorstop``::
+::
 
-    $ python
+    doorstop --help
+
+And the package is available under the name ``doorstop``:
+
+::
+
+    python
     >>> import doorstop
     >>> doorstop.__version__
-
 
 Document Creation
 =================
@@ -49,12 +50,16 @@ Document Creation
 Parent Document
 ---------------
 
-After configuring version control, a new parent document can be created::
+After configuring version control, a new parent document can be created:
+
+::
 
     $ doorstop new REQ ./reqs
     created document: REQ (@/reqs)
 
-Items can be added to the document and edited::
+Items can be added to the document and edited:
+
+::
 
     $ doorstop add REQ
     added item: REQ001 (@/reqs/REQ001.yml)
@@ -62,16 +67,19 @@ Items can be added to the document and edited::
     $ doorstop edit REQ1
     opened item: REQ001 (@/reqs/REQ001.yml)
 
-
 Child Documents
 ---------------
 
-Additional documents can be created that link to other documents::
+Additional documents can be created that link to other documents:
+
+::
 
     $ doorstop new TST ./reqs/tests --parent REQ
     created document: TST (@/reqs/tests)
 
-Items can be added and linked to parent items::
+Items can be added and linked to parent items:
+
+::
 
     $ doorstop add TST
     added item: TST001 (@/reqs/tests/TST001.yml)
@@ -79,20 +87,22 @@ Items can be added and linked to parent items::
     $ doorstop link TST1 REQ1
     linked item: TST001 (@/reqs/tests/TST001.yml) -> REQ001 (@/reqs/REQ001.yml)
 
-
 Document Validation
 ===================
 
-To check a document hierarchy for consistency, run the main command::
+To check a document hierarchy for consistency, run the main command:
+
+::
 
     $ doorstop
     valid tree: REQ <- [ TST ]
 
-
 Document Publishing
 ===================
 
-A text report of a document can be displayed::
+A text report of a document can be displayed:
+
+::
 
     $ doorstop publish TST
     1       TST001
@@ -101,7 +111,9 @@ A text report of a document can be displayed::
 
             Links: REQ001
 
-Other formats are also supported::
+Other formats are also supported:
+
+::
 
     $ doorstop publish TST --html
     <!DOCTYPE html>
@@ -113,13 +125,16 @@ Other formats are also supported::
     </body>
     </html>
 
-Or a file can be created using one of the supported extensions::
+Or a file can be created using one of the supported extensions:
 
-   $ doorstop publish TST path/to/tst.md
-   publishing TST to path/to/tst.md...
+::
+
+    $ doorstop publish TST path/to/tst.md
+    publishing TST to path/to/tst.md...
 
 Supported formats:
 
-* Text: **.txt**
-* Markdown: **.md**
-* HTML: **.html**
+-  Text: **.txt**
+-  Markdown: **.md**
+-  HTML: **.html**
+
