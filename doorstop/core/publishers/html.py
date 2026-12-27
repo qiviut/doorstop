@@ -35,7 +35,7 @@ class HtmlPublisher(MarkdownPublisher):
         self.list["start_item"] = {"itemize": "<li>", "enumerate": "<li>"}
         self.list["end_item"] = {"itemize": "</li>", "enumerate": "</li>"}
 
-    EXTENSIONS = (
+    EXTENSIONS: tuple = (
         "markdown.extensions.extra",
         "markdown.extensions.sane_lists",
     )

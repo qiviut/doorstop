@@ -41,9 +41,10 @@ def evidence(root, record, scope):
 def report(root, items, scope=None, rules=None):
     """Preserve authored links independently of declared evidence."""
     root = Path(root).resolve()
-    nodes, edges, findings = [], [], []
+    nodes, edges = [], []
+    findings: list[str] = []
     index = {}
-    graph = TopologicalSorter()
+    graph: TopologicalSorter[str] = TopologicalSorter()
     for item in items:
         uid = str(item.uid)
         if item.uid in index:
@@ -56,16 +57,16 @@ def report(root, items, scope=None, rules=None):
         data = item.data
         required = item.active and item.normative
         problems = []
-        node = dict(
-            id=uid,
-            label=uid,
-            text=str(item.text),
-            active=item.active,
-            normative=item.normative,
-            path=path.relative_to(root).as_posix(),
-            sha256=digest(path),
-            reviewed=data.get("reviewed") == str(item.stamp(links=True)),
-        )
+        node = {
+            "id": uid,
+            "label": uid,
+            "text": str(item.text),
+            "active": item.active,
+            "normative": item.normative,
+            "path": path.relative_to(root).as_posix(),
+            "sha256": digest(path),
+            "reviewed": data.get("reviewed") == str(item.stamp(links=True)),
+        }
         nodes.append(node)
         if required:
             graph.add(uid)
@@ -101,7 +102,12 @@ def report(root, items, scope=None, rules=None):
             target = str(parent.uid)
             suspect = link.stamp != parent.stamp()
             edges.append(
-                dict(source=uid, target=target, label="traces to", suspect=suspect)
+                {
+                    "source": uid,
+                    "target": target,
+                    "label": "traces to",
+                    "suspect": suspect,
+                }
             )
             if required:
                 graph.add(uid, target)
@@ -114,20 +120,20 @@ def report(root, items, scope=None, rules=None):
         graph.prepare()
     except CycleError as exc:
         findings.append("cycle: " + " -> ".join(exc.args[1]))
-    return dict(
-        directed=True,
-        multigraph=False,
-        graph=dict(
-            name="Doorstop",
-            scope=scope,
-            findings=sorted(findings),
-            rules_sha256=hashlib.sha256(
+    return {
+        "directed": True,
+        "multigraph": False,
+        "graph": {
+            "name": "Doorstop",
+            "scope": scope,
+            "findings": sorted(findings),
+            "rules_sha256": hashlib.sha256(
                 json.dumps(rules or {}, sort_keys=True, allow_nan=False).encode()
             ).hexdigest(),
-        ),
-        nodes=nodes,
-        edges=sorted(edges, key=lambda e: (e["source"], e["target"])),
-    )
+        },
+        "nodes": nodes,
+        "edges": sorted(edges, key=lambda e: (e["source"], e["target"])),
+    }
 
 
 def changes(before, after):

@@ -1,10 +1,13 @@
 """Exercise the report with actual Doorstop documents on disk."""
 
 import json
+
 import pytest
 import yaml
+
 import doorstop
-from doorstop.assurance import digest, report, main
+from doorstop.assurance import changes, digest, main, report
+from doorstop.core.config_loader import load_config
 
 
 def project(root):
@@ -14,13 +17,16 @@ def project(root):
     )
     artifact = root / "test.log"
     artifact.write_text("result")
-    record = dict(scope="build/target", path="test.log", sha256=digest(artifact))
+    record = {"scope": "build/target", "path": "test.log", "sha256": digest(artifact)}
     for number in (1, 2, 3):
         (root / f"REQ00{number}.yml").write_text(
             yaml.safe_dump(
-                dict(
-                    text=f"Requirement {number}", level=number, risk=1, assurance=record
-                )
+                {
+                    "text": f"Requirement {number}",
+                    "level": number,
+                    "risk": 1,
+                    "assurance": record,
+                }
             )
         )
     tree = doorstop.build(root=str(root))
@@ -65,7 +71,7 @@ def test_mixed_case_link_resolves_to_canonical_uid(tmp_path):
 
 def test_unknown_external_and_missing(tmp_path):
     a, b, c = project(tmp_path)
-    b.set("assurance", dict(scope="other", path="../outside"))
+    b.set("assurance", {"scope": "other", "path": "../outside"})
     c.link("REQ999")
     findings = report(tmp_path, [a, b, c], "other")["graph"]["findings"]
     assert "REQ001: unknown scope" in findings
@@ -92,8 +98,6 @@ def test_reject_tags(monkeypatch):
 
 
 def test_baseline_includes_unconfigured_attributes_and_deletions(tmp_path):
-    from doorstop.assurance import changes
-
     a, b, c = project(tmp_path)
     before = report(tmp_path, [a, b])
     a.set("other", "new data")
@@ -134,3 +138,12 @@ def test_baseline_policy_and_nested_config(tmp_path, monkeypatch, capsys):
         "audit rules changed",
         "document configuration changed",
     ]
+
+
+def test_configuration_cycle_has_actionable_error(tmp_path):
+
+    config = tmp_path / ".doorstop.yml"
+    config.write_text("attributes: !include attrs.yaml\n")
+    (tmp_path / "attrs.yaml").write_text("defaults: !include .doorstop.yml\n")
+    with pytest.raises(doorstop.DoorstopError, match="cyclic include"):
+        load_config(config.read_text(), config)

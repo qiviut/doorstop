@@ -9,8 +9,6 @@ from contextlib import nullcontext
 from itertools import chain
 from typing import Any, Dict, List, Optional
 
-import yaml
-
 from doorstop import common, settings
 from doorstop.common import (
     DoorstopError,
@@ -27,6 +25,7 @@ from doorstop.core.base import (
     delete_document,
     edit_document,
 )
+from doorstop.core.config_loader import load_config
 from doorstop.core.item import Item
 from doorstop.core.types import UID, Level, Prefix
 from doorstop.core.validators.item_validator import ItemValidator
@@ -66,6 +65,7 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
         self.tree = kwargs.get("tree")
         self.auto = kwargs.get("auto", Document.auto)
         # Set default values
+        self._config_sources: tuple[str, ...] = ()
         self._attribute_defaults = None
         self._attribute_publish = None
         self._data["prefix"] = Document.DEFAULT_PREFIX
@@ -168,35 +168,6 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
         # Return the document
         return document
 
-    def _load_with_include(self, yamlfile):
-        """Load the YAML file and process input tags."""
-        # Read text from file
-        text = self._read(yamlfile)
-        sources = {yamlfile}
-
-        # Parse YAML data from text
-        class IncludeLoader(yaml.SafeLoader):
-            def include(self, node):
-                container = IncludeLoader.filenames[0]  # type: ignore
-                dirname = os.path.dirname(container)
-                filename = os.path.join(dirname, str(self.construct_scalar(node)))
-                sources.add(filename)
-                IncludeLoader.filenames.insert(0, filename)  # type: ignore
-                try:
-                    with open(filename, "r") as f:
-                        data = yaml.load(f, IncludeLoader)
-                except Exception as ex:
-                    msg = "include in '{}' failed: {}".format(container, ex)
-                    raise DoorstopError(msg)
-                IncludeLoader.filenames.pop()  # type: ignore
-                return data
-
-        IncludeLoader.add_constructor("!include", IncludeLoader.include)
-        IncludeLoader.filenames = [yamlfile]  # type: ignore
-        result = self._load(text, yamlfile, loader=IncludeLoader)
-        self._config_sources = tuple(sorted(sources))
-        return result
-
     @property
     def config_sources(self):
         """Return the document configuration and recursively included files."""
@@ -208,7 +179,7 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
         if self._loaded and not reload:
             return
         log.debug("loading {}...".format(repr(self)))
-        data = self._load_with_include(self.config)
+        data, self._config_sources = load_config(self._read(self.config), self.config)
         # Store parsed data
         sets = data.get("settings", {})
         for key, value in sets.items():
@@ -567,7 +538,9 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
 
         # Load more defaults before the item is created to avoid partially
         # constructed items in case the loading fails.
-        more_defaults = self._load_with_include(defaults) if defaults else None
+        more_defaults = (
+            load_config(self._read(defaults), defaults)[0] if defaults else None
+        )
 
         item = Item.new(self.tree, self, self.path, self.root, uid, level=next_level)
 
