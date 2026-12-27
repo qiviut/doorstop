@@ -1,3 +1,7 @@
+**Personal fork** · [Traceability guide](ASSURANCE.md) · [Beads issue tracker](BEADS.md)
+
+PlantUML source stays local by default. Set `DOORSTOP_PLANTUML_SERVER` before startup only to send diagrams to an approved rendering server.
+
 [![Linux Tests](https://github.com/doorstop-dev/doorstop/actions/workflows/test-linux.yml/badge.svg)](https://github.com/doorstop-dev/doorstop/actions/workflows/test-linux.yml)
 [![macOS Tests](https://github.com/doorstop-dev/doorstop/actions/workflows/test-osx.yml/badge.svg)](https://github.com/doorstop-dev/doorstop/actions/workflows/test-osx.yml)
 [![Windows Tests](https://github.com/doorstop-dev/doorstop/actions/workflows/test-windows.yml/badge.svg)](https://github.com/doorstop-dev/doorstop/actions/workflows/test-windows.yml)

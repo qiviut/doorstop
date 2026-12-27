@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from typing import List
 from unittest.mock import Mock, patch
 
 import openpyxl
@@ -783,16 +782,8 @@ class TestPublisher(unittest.TestCase):
             common.write_text(text, path)
         self.assertEqual(expected, text)
 
-    @patch("plantuml_markdown.PlantUMLPreprocessor.run")
-    @patch("plantuml_markdown.PlantUMLPreprocessor.__init__")
-    def test_lines_html_document_linkify(self, ext_init, ext_run):
+    def test_lines_html_document_linkify(self):
         """Verify HTML can be published from a document."""
-
-        def run(lines: List[str]) -> List[str]:
-            return lines
-
-        ext_init.return_value = None
-        ext_run.side_effect = run
 
         path = os.path.join(FILES, "published.html")
         expected = common.read_text(path)
@@ -811,17 +802,9 @@ class TestPublisher(unittest.TestCase):
             common.write_text(actual, path)
         self.assertEqual(expected, actual)
 
-    @patch("plantuml_markdown.PlantUMLPreprocessor.run")
-    @patch("plantuml_markdown.PlantUMLPreprocessor.__init__")
     @patch("doorstop.settings.PUBLISH_CHILD_LINKS", False)
-    def test_lines_html_document_without_child_links(self, ext_init, ext_run):
+    def test_lines_html_document_without_child_links(self):
         """Verify HTML can be published from a document w/o child links."""
-
-        def run(lines: List[str]) -> List[str]:
-            return lines
-
-        ext_init.return_value = None
-        ext_run.side_effect = run
 
         path = os.path.join(FILES, "published2.html")
         expected = common.read_text(path)

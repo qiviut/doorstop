@@ -261,9 +261,13 @@ class TestModule(MockDataMixIn, unittest.TestCase):
 
     def test_lines_html_item_linkify(self):
         """Verify HTML (hyper) can be published from an item."""
+        parent = self.item.parent_items[0]
+        parent.uid = "SYS001"
+        parent.header = "System"
+        parent.document.prefix = "SYS"
         expected = """<h2 id="req3">1.1 Heading</h2>
 <p>Heading</p>
-<p><em>Parent links:</em> <a href="\\{p}.html#\\{u}">{u} {h}</a></p>
+<p><em>Parent links:</em> <a href="{p}.html#{u}">{u} {h}</a></p>
 """.format(
             u=self.item.parent_items[0].uid,
             h=self.item.parent_items[0].header,

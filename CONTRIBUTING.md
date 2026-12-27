@@ -1,3 +1,5 @@
+Use [Beads](BEADS.md) as the primary issue tracker for this fork.
+
 # Setup
 
 ## Requirements

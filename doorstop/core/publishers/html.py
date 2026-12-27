@@ -4,7 +4,6 @@
 
 import os
 import re
-import tempfile
 
 import bottle
 import markdown
@@ -39,15 +38,17 @@ class HtmlPublisher(MarkdownPublisher):
     EXTENSIONS = (
         "markdown.extensions.extra",
         "markdown.extensions.sane_lists",
-        PlantUMLMarkdownExtension(
-            server="http://www.plantuml.com/plantuml",
-            cachedir=tempfile.gettempdir(),
-            format="svg",
-            classes="class1,class2",
-            title="UML",
-            alt="UML Diagram",
-        ),
     )
+    if os.environ.get("DOORSTOP_PLANTUML_SERVER", "").strip():
+        EXTENSIONS += (
+            PlantUMLMarkdownExtension(
+                server=os.environ["DOORSTOP_PLANTUML_SERVER"].strip(),
+                format="svg",
+                classes="class1,class2",
+                title="UML",
+                alt="UML Diagram",
+            ),
+        )
 
     def publishAction(self, document, path):
         """Publish action.
