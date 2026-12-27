@@ -32,7 +32,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Change path on Windows
         if: ${{ inputs.os == 'windows-latest' }}
@@ -43,7 +43,7 @@ jobs:
           mkdir -p ${{ inputs.workpath }}
           mv $env:GITHUB_WORKSPACE\* ${{ inputs.workpath }}\ -Force
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
           architecture: x64
@@ -53,7 +53,7 @@ jobs:
       - name: Check system dependencies
         run: make doctor
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .venv
           key: ${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('poetry.lock') }}
