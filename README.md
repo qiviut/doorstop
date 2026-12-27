@@ -1,20 +1,14 @@
-**Personal fork** · [Traceability guide](ASSURANCE.md) · [Beads issue tracker](BEADS.md)
+# Doorstop
+
+[Traceability guide](ASSURANCE.md) · [Beads issue tracker](BEADS.md) · [Contributing](CONTRIBUTING.md)
+
+Audit requirement links, compare reviewed baselines and check evidence for a specific build and target.
+Run `python -m doorstop.assurance --help` after installing from this checkout.
+The [traceability guide](ASSURANCE.md) covers the checks and their limits.
 
 PlantUML source stays local by default. Set `DOORSTOP_PLANTUML_SERVER` before startup only to send diagrams to an approved rendering server.
 
-[![Linux Tests](https://github.com/doorstop-dev/doorstop/actions/workflows/test-linux.yml/badge.svg)](https://github.com/doorstop-dev/doorstop/actions/workflows/test-linux.yml)
-[![macOS Tests](https://github.com/doorstop-dev/doorstop/actions/workflows/test-osx.yml/badge.svg)](https://github.com/doorstop-dev/doorstop/actions/workflows/test-osx.yml)
-[![Windows Tests](https://github.com/doorstop-dev/doorstop/actions/workflows/test-windows.yml/badge.svg)](https://github.com/doorstop-dev/doorstop/actions/workflows/test-windows.yml)
-<br>
-[![Coverage Status](https://img.shields.io/codecov/c/gh/doorstop-dev/doorstop)](https://codecov.io/gh/doorstop-dev/doorstop)
-[![Scrutinizer Code Quality](https://img.shields.io/scrutinizer/g/doorstop-dev/doorstop.svg)](https://scrutinizer-ci.com/g/doorstop-dev/doorstop/?branch=develop)
-[![PyPI Version](https://img.shields.io/pypi/v/Doorstop.svg)](https://pypi.org/project/Doorstop)
-<br>
-[![Gitter](https://badges.gitter.im/doorstop-dev/community.svg)](https://gitter.im/doorstop-dev/community)
-[![Google](https://img.shields.io/badge/forum-on_google-387eef)](https://groups.google.com/forum/#!forum/doorstop-dev)
-[![Best Practices](https://bestpractices.coreinfrastructure.org/projects/754/badge)](https://bestpractices.coreinfrastructure.org/projects/754)
-
-# Overview
+## Overview
 
 Doorstop is a [requirements management](https://alternativeto.net/software/doorstop/) tool that facilitates the storage of textual requirements alongside source code in version control.
 
@@ -24,7 +18,8 @@ When a project leverages this tool, each linkable item (requirement, test case, 
 
 Doorstop is under active development and we welcome contributions.
 The project is licensed as [LGPLv3](https://github.com/doorstop-dev/doorstop/blob/develop/LICENSE.md).
-To report a problem or a security vulnerability please [raise an issue](https://github.com/doorstop-dev/doorstop/issues).
+Track work in [Beads](BEADS.md). Keep sensitive details out of public issue trackers.
+
 Additional references:
 
 - Publication: [JSEA Paper](http://www.scirp.org/journal/PaperInformation.aspx?PaperID=44268#.UzYtfWRdXEZ)
@@ -40,16 +35,12 @@ Additional references:
 
 ## Installation
 
-Install Doorstop with pip:
+From this checkout, use a virtual environment and install the fork locally.
+The package on PyPI follows upstream.
 
 ```sh
-$ pip install doorstop
-```
-
-or add it to your [Poetry](https://python-poetry.org/) project:
-
-```sh
-$ poetry add doorstop
+python -m pip install -e .
+python -m doorstop.assurance --help
 ```
 
 After installation, Doorstop is available on the command-line:
@@ -118,3 +109,10 @@ Publish the documents as HTML:
 ```sh
 $ doorstop publish all ./public
 ```
+
+## Upstream history
+
+The imported history ends at [doorstop-dev/doorstop commit `4d435cb1e452`](https://github.com/doorstop-dev/doorstop/commit/4d435cb1e4521b1e533bb71c8fb241c3cef05575).
+Its equivalent in this repository is `094d89646ea29a90f9cd26a99bb8fef8185e977d555c963908411de44fb683fa`.
+This repository uses Git SHA-256, so commit IDs differ from upstream SHA-1 IDs.
+Use a recent Git release with SHA-256 support. Verify historical signatures against the original upstream commits.

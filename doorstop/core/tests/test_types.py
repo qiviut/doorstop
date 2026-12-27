@@ -160,6 +160,13 @@ class TestUID(unittest.TestCase):
         self.assertEqual(UID("a", "-", "b"), UID("a", "-", "b"))
         self.assertNotEqual(UID("a", "-", "b"), UID("a", "-", "c"))
 
+    def test_hash_matches_uid_equality(self):
+        """Equivalent references share a key, preserving named item case."""
+        self.assertEqual({self.uid1, UID("req-1"), self.uid4}, {self.uid1})
+        self.assertEqual({UID("REQ-Name"), UID("req-Name")}, {UID("REQ-Name")})
+        self.assertEqual(len({UID("REQ-Name"), UID("REQ-name")}), 2)
+        self.assertEqual({UID("REQ"), UID("req")}, {UID("REQ")})
+
     def test_le(self):
         """Verify UID's less operator."""
         self.assertTrue(UID("a", "-", 1, 0) < UID("a", "-", 2, 0))

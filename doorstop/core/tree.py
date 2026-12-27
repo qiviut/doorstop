@@ -33,11 +33,7 @@ log = common.logger(__name__)
 
 
 def _uid_key(uid):
-    """Return a hashable key that matches ``UID.__eq__``.
-
-    ``UID.__hash__`` is case-sensitive while ``UID.__eq__`` is not, so UIDs
-    themselves cannot be used as dictionary keys for link lookups.
-    """
+    """Return a normalized tuple matching UID equality for traceability rows."""
     try:
         uid.check()
     except DoorstopError:

@@ -134,7 +134,9 @@ class UID:
         return self.value
 
     def __hash__(self):
-        return hash((self._prefix, self._number, self._name))
+        if self._exc:
+            return hash(self.value.lower())
+        return hash((str(self._prefix).lower(), self._number, self._name))
 
     def __eq__(self, other):
         if not other:

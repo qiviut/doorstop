@@ -52,6 +52,17 @@ def test_scoped_review(tmp_path):
     assert "REQ002: evidence digest mismatch" in snapshot()["graph"]["findings"]
 
 
+def test_mixed_case_link_resolves_to_canonical_uid(tmp_path):
+    parent, child, _ = project(tmp_path)
+    parent.review()
+    child.link("req001")
+    child.clear()
+    child.review()
+    snapshot = report(tmp_path, [parent, child])
+    assert snapshot["graph"]["findings"] == []
+    assert [edge["target"] for edge in snapshot["edges"]] == ["REQ001"]
+
+
 def test_unknown_external_and_missing(tmp_path):
     a, b, c = project(tmp_path)
     b.set("assurance", dict(scope="other", path="../outside"))
