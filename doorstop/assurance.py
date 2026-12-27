@@ -117,7 +117,14 @@ def report(root, items, scope=None, rules=None):
     return dict(
         directed=True,
         multigraph=False,
-        graph=dict(name="Doorstop", scope=scope, findings=sorted(findings)),
+        graph=dict(
+            name="Doorstop",
+            scope=scope,
+            findings=sorted(findings),
+            rules_sha256=hashlib.sha256(
+                json.dumps(rules or {}, sort_keys=True, allow_nan=False).encode()
+            ).hexdigest(),
+        ),
         nodes=nodes,
         edges=sorted(edges, key=lambda e: (e["source"], e["target"])),
     )
@@ -132,6 +139,10 @@ def changes(before, after):
             raise ValueError("empty or ambiguous inventory")
         return entries
 
+    if before["graph"].get("rules_sha256") != after["graph"]["rules_sha256"]:
+        yield "audit rules changed"
+    if before["graph"].get("configuration") != after["graph"].get("configuration"):
+        yield "document configuration changed"
     previous, current = inventory(before), inventory(after)
     for uid in sorted(previous.keys() | current.keys()):
         if uid not in current:
@@ -154,6 +165,10 @@ def main():
     actions.add_argument("--history", type=Path, help="tracked item path")
     actions.add_argument("--diff", nargs=2, metavar=("BASE", "HEAD"))
     args = parser.parse_args()
+    if (args.history or args.diff) and any(
+        option is not None for option in (args.scope, args.rules, args.baseline)
+    ):
+        parser.error("Git inspection cannot run audit checks")
     if args.history:
         return subprocess.call(
             [
@@ -190,6 +205,12 @@ def main():
     root = Path.cwd()
     tree = doorstop.build(root=str(root))
     result = report(root, (item for doc in tree for item in doc), args.scope, rules)
+    sources = {Path(path).resolve() for doc in tree for path in doc.config_sources}
+    if any(not path.is_relative_to(root) for path in sources):
+        parser.error("configuration outside the project cannot be baselined")
+    result["graph"]["configuration"] = {
+        path.relative_to(root).as_posix(): digest(path) for path in sorted(sources)
+    }
     if not any(n["active"] and n["normative"] for n in result["nodes"]):
         parser.error("no active normative items")
     if args.baseline:

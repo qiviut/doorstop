@@ -172,6 +172,7 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
         """Load the YAML file and process input tags."""
         # Read text from file
         text = self._read(yamlfile)
+        sources = {yamlfile}
 
         # Parse YAML data from text
         class IncludeLoader(yaml.SafeLoader):
@@ -179,6 +180,7 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
                 container = IncludeLoader.filenames[0]  # type: ignore
                 dirname = os.path.dirname(container)
                 filename = os.path.join(dirname, str(self.construct_scalar(node)))
+                sources.add(filename)
                 IncludeLoader.filenames.insert(0, filename)  # type: ignore
                 try:
                     with open(filename, "r") as f:
@@ -191,7 +193,15 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
 
         IncludeLoader.add_constructor("!include", IncludeLoader.include)
         IncludeLoader.filenames = [yamlfile]  # type: ignore
-        return self._load(text, yamlfile, loader=IncludeLoader)
+        result = self._load(text, yamlfile, loader=IncludeLoader)
+        self._config_sources = tuple(sorted(sources))
+        return result
+
+    @property
+    def config_sources(self):
+        """Return the document configuration and recursively included files."""
+        self.load()
+        return self._config_sources
 
     def load(self, reload=False):
         """Load the document's properties from its file."""

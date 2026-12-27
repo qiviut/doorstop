@@ -92,3 +92,34 @@ def test_baseline_includes_unconfigured_attributes_and_deletions(tmp_path):
         "REQ002: removed",
         "REQ003: added",
     ]
+
+
+def test_baseline_policy_and_nested_config(tmp_path, monkeypatch, capsys):
+    for item in project(tmp_path):
+        item.review()
+    cfg = tmp_path / ".doorstop.yml"
+    cfg.write_text(
+        cfg.read_text().split("attributes:")[0]
+        + "attributes: !include attributes.yaml\n"
+    )
+    (tmp_path / "attributes.yaml").write_text("reviewed: !include keys.yaml\n")
+    keys = tmp_path / "keys.yaml"
+    keys.write_text("[assurance, risk]\n")
+    monkeypatch.chdir(tmp_path)
+    policy = tmp_path / "policy.json"
+    policy.write_text('{"risk":[1]}')
+    args = ["audit", "--rules", str(policy)]
+    monkeypatch.setattr("sys.argv", args)
+    assert main() == 0
+    baseline = tmp_path / "approved.json"
+    baseline.write_text(capsys.readouterr().out)
+    monkeypatch.setattr("sys.argv", args + ["--baseline", str(baseline)])
+    assert main() == 0
+    capsys.readouterr()
+    keys.write_text("[assurance, risk] # changed\n")
+    policy.write_text('{"risk":[1,2]}')
+    assert main() == 1
+    assert json.loads(capsys.readouterr().out)["graph"]["findings"] == [
+        "audit rules changed",
+        "document configuration changed",
+    ]

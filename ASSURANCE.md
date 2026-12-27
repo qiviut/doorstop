@@ -57,5 +57,6 @@ For drift checks, add `--baseline approved.json` using a separately protected, r
 finding-free prior report with the same scope. This compares paths and complete item bytes, including
 unconfigured attributes and whitespace. New and deleted items also fail the gate.
 Review intentional changes without the old baseline before approving a replacement.
-The baseline does not fingerprint document configuration, toolchains or policy files.
-Review their Git diffs separately. No tool qualification, signature verification or standards compliance is implied.
+Baselines include the parsed rule set and file digests of document configurations and nested
+YAML includes. A missing fingerprint on a legacy report counts as drift. Regenerate it only
+after independent review. Review toolchain and extension code changes separately. No tool qualification, signature verification or standards compliance is implied.
