@@ -11,6 +11,7 @@ from time import perf_counter
 import doorstop
 from doorstop import settings
 from doorstop.assurance import project_report
+from doorstop.core.identities import initialize
 from doorstop.core.publisher import publish
 from doorstop.core.types import Stamp
 
@@ -39,7 +40,30 @@ def generate(root, count):
         )
 
 
-def measure(root, pairs):
+def manage(root):
+    """Prepare full stamps, typed verification links and an inventory before timing."""
+    settings.ADDREMOVE_FILES = False
+    for prefix in ("REQ", "TST"):
+        with (root / prefix / ".doorstop.yml").open("a", encoding="utf-8") as config:
+            config.write("extensions: {review_all: true}\n")
+    tree = doorstop.build(root=str(root))
+    tree.load()
+    initialize(tree)
+    with tree.indexed_child_lookup():
+        for prefix in ("REQ", "TST"):
+            for item in tree.find_document(prefix):
+                item.auto = False
+                item.set("rationale", "Detect a fault on this channel.")
+                if prefix == "TST":
+                    item.set(
+                        "link_attributes", {str(item.links[0]): {"role": "verifies"}}
+                    )
+                    item.clear()
+                item.review()
+                item.save()
+
+
+def measure(root, pairs, managed=False):
     """Time the cold item load and the following operations on the loaded tree."""
     settings.REFORMAT = settings.ADDREMOVE_FILES = settings.REVIEW_NEW_ITEMS = False
     settings.STAMP_NEW_LINKS = False
@@ -49,7 +73,8 @@ def measure(root, pairs):
     loaded = perf_counter()
     issues = list(tree.get_issues())
     checked = perf_counter()
-    graph = project_report(root, tree)
+    rules = {"$full_review": True, "$require_rationale": True} if managed else None
+    graph = project_report(root, tree, rules=rules)
     audited = perf_counter()
     output = root / "docs"
     publish(tree, str(output), ext=".md", matrix=False)
@@ -63,6 +88,7 @@ def measure(root, pairs):
         if any(f"{prefix}{i:06}" not in text for i in (1, pairs)):
             raise RuntimeError("missing published records")
     return {
+        "managed": managed,
         "items": 2 * pairs,
         "links": pairs,
         "platform": platform.platform(),
@@ -78,13 +104,20 @@ def main():
     """Create and discard a disposable project. Use --pairs to select its size."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pairs", type=int, default=10000)
+    parser.add_argument(
+        "--managed",
+        action="store_true",
+        help="include the ID ledger, full review and rationale",
+    )
     args = parser.parse_args()
     if args.pairs < 1:
         parser.error("expected a positive pair count")
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         generate(root, args.pairs)
-        print(json.dumps(measure(root, args.pairs), indent=2))
+        if args.managed:
+            manage(root)
+        print(json.dumps(measure(root, args.pairs, args.managed), indent=2))
 
 
 if __name__ == "__main__":

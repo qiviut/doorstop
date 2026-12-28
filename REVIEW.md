@@ -153,7 +153,7 @@ is tracked in this repository's Beads backlog and the paired editor backlog.
 | Per-link attributes | ds-94g | Parent UID mapping above |
 | Complete document outline | ds-m0b | `python -m doorstop.outline` |
 | Reviewer records | ds-7u0, ds-0yv | `python -m doorstop.approve` |
-| Scale | ds-q01 | `python examples/benchmark.py --pairs 10000` |
+| Scale | ds-q01, ds-ed3 | `python examples/benchmark.py --pairs 10000` |
 | Graphical review | ds-cr2, ds-edit-qs3 | View → Trace board and Preview board changes |
 | Retired identities | ds-w25 | `python -m doorstop.identities check` |
 | Source revision on publications | ds-hg2 | `doorstop publish` with `--git-hash` |
@@ -162,7 +162,30 @@ is tracked in this repository's Beads backlog and the paired editor backlog.
 The benchmark uses two documents with one unique verifying child per parent.
 It generates 20,000 YAML files, disables rewriting and automatic review,
 then loads, validates, audits and publishes Markdown. It checks the inventory
-and published endpoints. One Linux run on Python 3.11.18 took 5.65 s to load,
-1.85 s to validate, 2.63 s to audit and 3.41 s to publish. These are observed
-times for the simple fixture, excluding generation. Real evidence size,
-templates, storage, review policy and graph density can change the results.
+and published endpoints. Run the following to include an inventory, complete
+review stamps, a rationale policy and typed verification links.
+
+```sh
+python examples/benchmark.py --pairs 10000 --managed
+```
+
+The following elapsed times in seconds were observed on Linux with Python
+3.11.18. Each run used a fresh temporary project.
+
+| 20,000 items and 10,000 links | Load | Validate | Audit | Publish Markdown |
+| --- | ---: | ---: | ---: | ---: |
+| Legacy project | 5.65 | 1.85 | 2.63 | 3.41 |
+| Managed project | 10.96 | 4.00 | 4.27 | 4.58 |
+
+These runs exclude fixture generation, individual ID allocation, approvals
+and test execution. The last three operations use the loaded tree. Real
+evidence size, templates, storage, review policy and graph density can change
+the results.
+
+## Decisions that require reviewers
+
+The [Isolette engineering checklist](examples/isolette/PROFILE_REVIEW.md)
+documents the scope and results of automated review. Its classification
+and independent acceptance remain open in ds-0uv. The six
+[demonstration findings](ASSURANCE.md#file-references-and-sample-findings)
+await the fixture owners in ds-xt2. Neither set is a record of human approval.
