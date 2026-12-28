@@ -1,12 +1,14 @@
 """Exercise the report with actual Doorstop documents on disk."""
 
 import json
+from pathlib import Path
 
 import pytest
 import yaml
 
 import doorstop
 from doorstop.assurance import changes, digest, main, report
+from doorstop.common import import_path_as_module
 from doorstop.core.config_loader import load_config
 
 
@@ -147,3 +149,52 @@ def test_configuration_cycle_has_actionable_error(tmp_path):
     (tmp_path / "attrs.yaml").write_text("defaults: !include .doorstop.yml\n")
     with pytest.raises(doorstop.DoorstopError, match="cyclic include"):
         load_config(config.read_text(), config)
+
+
+def test_native_reference_drift_is_not_an_item_edit(tmp_path):
+    item = project(tmp_path)[0]
+    evidence_file = tmp_path / "test.log"
+    item.document.extensions["item_sha_required"] = True
+    item.references = [{"path": "test.log", "type": "file"}]
+    item.review()
+    before = report(tmp_path, [item])
+    assert not before["graph"]["findings"]
+    evidence_file.write_bytes(b"external measurement")
+    after = report(tmp_path, [item])
+    assert before["nodes"][0]["sha256"] == after["nodes"][0]["sha256"]
+    assert after["graph"]["findings"] == ["REQ001: test.log: evidence digest mismatch"]
+    assert evidence_file.read_bytes() == b"external measurement"
+    evidence_file.unlink()
+    assert report(tmp_path, [item])["graph"]["findings"] == [
+        "REQ001: test.log: missing or external evidence"
+    ]
+
+
+def test_required_reference_without_digest_fails_closed(tmp_path):
+    item = project(tmp_path)[0]
+    item.references = [{"path": "test.log", "type": "file"}]
+    item.review()
+    assert not report(tmp_path, [item])["graph"]["findings"]
+    item.document.extensions["item_sha_required"] = True
+    assert report(tmp_path, [item])["graph"]["findings"] == [
+        "REQ001: test.log: missing reference digest"
+    ]
+
+
+def test_sample_validator_preserves_external_changes(tmp_path):
+    root = Path(__file__).resolve().parents[3]
+    plugin = import_path_as_module(str(root / "reqs/ext/.req_sha_item_validator.py"))
+    item = project(tmp_path)[0]
+    item.document.extensions["item_sha_required"] = True
+    artifact = tmp_path / "test-modified.file"
+    artifact.write_bytes(b"original")
+    item.references = [{"path": artifact.name, "type": "file"}]
+    item.review()
+    assert not list(plugin.item_validator(item))
+    original_item = Path(item.path).read_bytes()
+    artifact.write_bytes(b"external change")
+    warnings = list(plugin.item_validator(item))
+    assert len(warnings) == 1
+    assert "digest mismatch" in str(warnings[0])
+    assert artifact.read_bytes() == b"external change"
+    assert Path(item.path).read_bytes() == original_item

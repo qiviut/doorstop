@@ -24,18 +24,37 @@ def evidence(root, record, scope):
     """Check a single declared artifact, without interpreting its contents."""
     if not isinstance(record, dict) or record.get("scope") != scope:
         return "unknown scope"
-    name = record.get("path")
+    return check_file(root, record.get("path"), record.get("sha256"))
+
+
+def check_file(root, name, expected):
+    """Check one file under the project root, without altering the source."""
     if not isinstance(name, str) or not name or Path(name).is_absolute():
         return "invalid evidence path"
     try:
         path = (root / name).resolve()
         if not path.is_relative_to(root) or not path.is_file():
             return "missing or external evidence"
-        if digest(path) != record.get("sha256"):
+        if digest(path) != expected:
             return "evidence digest mismatch"
     except (OSError, ValueError, RuntimeError):
         return "unreadable evidence"
     return None
+
+
+def reference_issues(root, item):
+    """Verify native reference hashes without refreshing the review stamp."""
+    required = item.document.extensions.get("item_sha_required", False)
+    for reference in item.references or []:
+        if not required and "sha" not in reference:
+            continue
+        name = reference.get("path")
+        expected = reference.get("sha")
+        error = (
+            check_file(root, name, expected) if expected else "missing reference digest"
+        )
+        if error:
+            yield f"{name}: {error}"
 
 
 def report(root, items, scope=None, rules=None):
@@ -70,6 +89,7 @@ def report(root, items, scope=None, rules=None):
         nodes.append(node)
         if required:
             graph.add(uid)
+            problems.extend(reference_issues(root, item))
             tracked = set(rules or {})
             if scope:
                 tracked.add("assurance")
