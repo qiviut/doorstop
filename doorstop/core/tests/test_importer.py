@@ -69,8 +69,8 @@ class TestModule(unittest.TestCase):
         """Verify an extension is parsed from the import path."""
         mock_path = "path/to/file.csv"
         mock_document = Mock()
-        importer.FORMAT_FILE[".csv"] = mock_file_csv
-        importer.import_file(mock_path, mock_document)
+        with patch.dict(importer.FORMAT_FILE, {".csv": mock_file_csv}):
+            importer.import_file(mock_path, mock_document)
         mock_file_csv.assert_called_once_with(mock_path, mock_document, mapping=None)
 
     @patch("doorstop.core.importer.check")
@@ -532,25 +532,29 @@ class TestModule(unittest.TestCase):
 
     @patch("doorstop.core.importer.add_item")
     def test_itemize_keeps_existing_location(self, mock_add_item):
-        """Verify a replaced item is re-created in its original directory."""
+        """Verify an imported item is updated in its original directory."""
         mock_document = Mock()
         mock_document.find_item.return_value.path = os.path.join("a", "b", "req1.yml")
         # Act
         importer._itemize(["uid", "text"], [["req1", "text1"]], mock_document)
         # Assert
-        mock_document.find_item.return_value.delete.assert_called_once_with()
-        self.assertEqual(os.path.join("a", "b"), mock_add_item.call_args[1]["path"])
+        mock_document.find_item.return_value.delete.assert_not_called()
+        self.assertIs(
+            mock_document.find_item.return_value, mock_add_item.call_args[1]["existing"]
+        )
 
     @patch("doorstop.core.importer.add_item")
     def test_file_yml_keeps_existing_location(self, mock_add_item):
-        """Verify a replaced YAML item is re-created in its original directory."""
+        """Verify an imported YAML item is updated in its original directory."""
         path = os.path.join(FILES, "exported.yml")
         mock_document = Mock()
         mock_document.find_item.return_value.path = os.path.join("a", "req1.yml")
         # Act
         importer._file_yml(path, mock_document)
         # Assert
-        self.assertEqual("a", mock_add_item.call_args[1]["path"])
+        self.assertIs(
+            mock_document.find_item.return_value, mock_add_item.call_args[1]["existing"]
+        )
 
     @patch("doorstop.core.importer.add_item")
     def test_itemize_blank_column(self, mock_add_item):
@@ -567,7 +571,7 @@ class TestModule(unittest.TestCase):
             "req1",
             attrs=expected_attrs,
             document=mock_document,
-            path="sub",
+            existing=mock_document.find_item.return_value,
         )
 
     @patch("doorstop.core.importer.add_item")

@@ -10,7 +10,7 @@ from typing import Any, List, Union
 
 from doorstop import common, settings
 from doorstop.common import DoorstopError
-from doorstop.core import editor
+from doorstop.core import editor, identities
 from doorstop.core.base import (
     BaseFileObject,
     add_item,
@@ -20,6 +20,7 @@ from doorstop.core.base import (
     edit_item,
 )
 from doorstop.core.reference_finder import ReferenceFinder
+from doorstop.core.reviews import full_review, revision
 from doorstop.core.types import UID, Level, Prefix, Stamp, Text, to_bool
 from doorstop.core.yaml_validator import YamlValidator
 
@@ -48,7 +49,8 @@ def _convert_to_yaml(indent, prefix, value):
         value = [_convert_to_yaml(indent, 2, v) for v in value]
     elif isinstance(value, dict):
         value = {
-            k: _convert_to_yaml(indent + 2, len(k) + 2, v) for k, v in value.items()
+            k: _convert_to_yaml(indent + 2, len(str(k)) + 2, v)
+            for k, v in value.items()
         }
     return value
 
@@ -217,6 +219,7 @@ class Item(BaseFileObject):  # pylint: disable=R0902
         path2 = os.path.join(path, filename)
         # Create the initial item file
         log.debug("creating item file at {}...".format(path2))
+        identities.reserve(document, uid)
         Item._create(path2, name="item")
         # Initialize the item
         item = Item(
@@ -537,7 +540,7 @@ class Item(BaseFileObject):  # pylint: disable=R0902
     def reviewed(self):
         """Indicate if the item has been reviewed."""
         stamp = self.stamp(links=True)
-        if self._data["reviewed"] == Stamp(True):
+        if self._data["reviewed"] == Stamp(True) and not full_review(self):
             self._data["reviewed"] = stamp
         return self._data["reviewed"] == stamp
 
@@ -716,6 +719,11 @@ class Item(BaseFileObject):  # pylint: disable=R0902
         uid = UID(value)
         try:
             self._data["links"].remove(uid)  # type: ignore
+            attributes = self._data.get("link_attributes")
+            if isinstance(attributes, dict):
+                for name in list(attributes):
+                    if UID(name) == uid:
+                        del attributes[name]
         except KeyError:
             log.warning("link to {0} does not exist".format(uid))
 
@@ -874,6 +882,8 @@ class Item(BaseFileObject):  # pylint: disable=R0902
     @auto_load
     def stamp(self, links=False):
         """Hash the item's key content for later comparison."""
+        if full_review(self):
+            return Stamp("v2-" + revision(self, links=links))
         values = [self.uid, self.text, self.ref]
 
         if self.references:
@@ -927,6 +937,7 @@ class Item(BaseFileObject):  # pylint: disable=R0902
     @delete_item
     def delete(self, path=None):
         """Delete the item."""
+        identities.retire(self.document, self.uid)
 
 
 class UnknownItem:

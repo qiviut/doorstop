@@ -14,7 +14,7 @@ import doorstop
 from doorstop import settings
 
 
-def audit(root, scope, *expected, baseline=None):
+def audit(root, scope, *expected, baseline=None, rules=None):
     """Expect an audit finding, never a crash or a usage error, for a negative case."""
     args = [
         sys.executable,
@@ -25,6 +25,8 @@ def audit(root, scope, *expected, baseline=None):
         "--test-document",
         "TST",
     ]
+    if rules:
+        args.extend(["--rules", rules])
     if baseline:
         args.extend(["--baseline", baseline])
     run = subprocess.run(args, cwd=root, stdout=subprocess.PIPE, check=False)
@@ -44,6 +46,34 @@ def copy_project(src, dest):
     root = shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git"))
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     return root
+
+
+def check_profiles(root, scope, nodes):
+    """Confirm that host passes cannot supply classifications or independent decisions."""
+    for profile, field, other in [
+        ("do-178c", "dal", "quality"),
+        ("iso-26262", "asil", "safety"),
+    ]:
+        policy = root.parent / f"{profile}.json"
+        policy.write_text(json.dumps({"$profile": profile}), encoding="utf-8")
+        findings = audit(root, scope, f"invalid attribute {field}", rules=policy)[
+            "graph"
+        ]["findings"]
+        expected = []
+        for uid in nodes:
+            expected.extend(
+                [
+                    f"{uid}: invalid attribute {field}",
+                    f"{uid}: missing approval for role verification",
+                    f"{uid}: missing approval for role {other}",
+                ]
+            )
+            if not uid.startswith("TST"):
+                expected.append(f"{uid}: no passing test trace")
+        assert sorted(findings) == sorted(expected)
+        print(
+            f"{profile} rejected unclassified, unsigned records as expected ({len(findings)} findings)."
+        )
 
 
 def verify(root, variant, northstar):
@@ -72,6 +102,15 @@ def verify(root, variant, northstar):
         == len(cases) + (6 if len(cases) == 15 else 5)
     )
     assert all(ref["line"] > 0 for node in nodes.values() for ref in node["references"])
+    if any("rationale" in node for node in nodes.values()):
+        assert all(node["rationale"].strip() for node in nodes.values())
+        assert ".doorstop-ids.json" in report["graph"]["configuration"]
+        for edge in report["edges"]:
+            fields = edge["attributes"]
+            assert fields["enabled_by"] == scope
+            assert fields["role"] == (
+                "verifies" if edge["source"].startswith("TST") else "implements"
+            )
     for index, (parent, source, name) in enumerate(cases, 1):
         uid = f"TST{index:03}"
         swr = links[uid]
@@ -83,6 +122,8 @@ def verify(root, variant, northstar):
     )
     if negative:
         return
+    if "rationale" in nodes["REQ001"]:
+        check_profiles(root, scope, nodes)
     if northstar:
         subprocess.run(
             ["node", HERE / "roundtrip.mjs", northstar, root / "report.json"],

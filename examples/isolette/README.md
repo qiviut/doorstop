@@ -4,7 +4,10 @@
 provides the SysML model, Rust implementation, GUMBOX oracle and manual tests.
 [Scope and mappings](SCOPE.md) explains which claims each test exercises.
 This example supplies the Doorstop requirements, links, adapter, Cargo lockfile
-and supplemental cases. It generates review stamps for exercising the workflow.
+and supplemental cases. Local rationales explain each exercise. New replays use
+a persistent ID inventory, full review stamps and scoped parent links with
+`implements` or `verifies` roles. The test links also select the software text for
+publication. The example generates review stamps for exercising the workflow.
 **No human sign-off or certification is implied.**
 
 | Project | Inputs and expected result | Items | Links | Audit |
@@ -52,6 +55,12 @@ scope, source and log drift, reassignment of an identically named test from
 another module and deletion of the only test for REQ003. It checks the failed
 run even though the copied source, log and result digests have been refreshed.
 
+The [engineering checklist](PROFILE_REVIEW.md) records a separate, automated
+review of the aviation policy. On each clean project `check.py` also expects
+both local profiles to reject the records for missing classifications,
+independent decisions and qualifying test paths. It checks the exact findings
+for every item. This is a negative control, not a product classification.
+
 ## Reopen the graphs and exercise the editor
 
 The following checks are independent. Each operates on a temporary copy.
@@ -59,6 +68,7 @@ The following checks are independent. Each operates on a temporary copy.
 ```sh
 python check.py "$work" --northstar /path/to/Northstar
 python editor_smoke.py "$work/manual"
+node board_smoke.mjs /path/to/Northstar "$work/manual"
 ```
 
 Northstar needs its built `dist` modules and Node 24.2 or newer. The validation
@@ -78,6 +88,11 @@ offscreen backend. It clicks through the REQ002 branch and both same-named
 tests, checks source anchors and evidence, then edits only SWR002. The audit
 must flag SWR002 for review, the three dependent test links as suspect and
 the loss of passing traces for SWR002 and REQ002.
+
+The board smoke test uses Northstar's own commands to change SWR002 text
+and add a second TST002 parent. It previews both portable and native exports,
+applies the native proposal in a temporary copy and checks the expected review
+and link findings. See the [board guide](../../BOARD.md) for the exchange format.
 
 The run excludes eight other upstream tests. It does not execute a seL4
 target, regenerate code from SysML, prove the controller or verify hardware.

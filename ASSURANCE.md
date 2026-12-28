@@ -1,6 +1,8 @@
 # Traceability review
 
-This fork implements a subset of [Doorstop #561](https://github.com/doorstop-dev/doorstop/issues/561).
+See the [Doorstop #561 checklist, policy and review guide](REVIEW.md),
+[identity and outline guide](IDENTITY.md), [publishing guide](PUBLISHING.md)
+and [Northstar exchange guide](BOARD.md).
 Run the usual Doorstop validation first. Work in a trusted, clean, immutable checkout at the project root.
 Use a complete Git clone for history. Save the commit ID, policy file, tool versions and output together.
 
@@ -8,12 +10,13 @@ Use a complete Git clone for history. Save the commit ID, policy file, tool vers
 doorstop --no-reformat
 python -m doorstop.assurance > trace.json
 python -m doorstop.assurance --history reqs/REQ001.yml
+python -m doorstop.assurance --history-uid REQ001
 python -m doorstop.assurance --diff "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)"
 ```
 
 The audit emits directed NetworkX node-link JSON. In Northstar open Boards and import the file.
-Each edge goes from a child to its parent. Authored relationships carry no verification authority.
-The history command follows a single file across Git-detected renames. Diff emits the full repository patch between two full commit IDs.
+Each edge goes from a child to its parent. Propose changes with the [board preview](BOARD.md). Authored relationships carry no verification authority.
+The history command follows a single committed file across Git-detected renames. It rejects shallow clones and unknown files. Use a path to inspect a deleted item. Diff emits the full repository patch between two full commit IDs.
 
 Exit 0 means the configured checks passed. Findings produce exit 1 and appear under graph.findings.
 Treat any nonzero exit or incomplete output as a failed gate. Active normative items need a matching review stamp.

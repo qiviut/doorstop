@@ -51,6 +51,9 @@ class TextPublisher(BasePublisher):
         :return: iterator of lines of text
 
         """
+        if self.revision:
+            yield self.revision
+            yield ""
         for item in iter_items(obj):
             level = format_level(item.level)
 
@@ -127,6 +130,7 @@ class TextPublisher(BasePublisher):
                         attr_line = "{}: {}".format(attr, value)
                         yield from self._chunks(attr_line)
 
+            yield from self.linked_text(item)
             yield ""  # break between items
 
     def format_ref(self, item):

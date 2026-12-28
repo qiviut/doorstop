@@ -15,6 +15,7 @@ import yaml
 import doorstop
 from doorstop import settings
 from doorstop.assurance import digest
+from doorstop.core.identities import initialize
 
 PIN = "aa5e1c42f08e11df31e398937fa1d72150013f21"
 HERE = Path(__file__).resolve().parent
@@ -53,6 +54,15 @@ CLAUSES = [
         "In FAILED mode turn heat off.",
         "Regulator_Mode::Failed_Regulator_Mode =>",
     ),
+]
+# Local rationale for selecting each case. These are fixture annotations.
+RATIONALES = [
+    "Start from a defined command before the first temperature sample.",
+    "Request heat when the valid reading is below the configured lower limit.",
+    "Stop heating when the valid reading exceeds the configured upper limit.",
+    "Avoid toggling the heater while the reading remains within the deadband.",
+    "Avoid continuing a heat request after the regulator reports failure.",
+    "Override a previous on command when the regulator re-enters INIT.",
 ]
 GUMBOX = "manual_GUMBOX_unit_tests"
 MANUAL = [
@@ -225,7 +235,7 @@ def documents(root, scope, cases, clauses):
         config = {
             "settings": {"prefix": prefix, "sep": "", "digits": 3},
             "attributes": {"reviewed": ["assurance", "header"]},
-            "extensions": {"item_sha_required": True},
+            "extensions": {"item_sha_required": True, "review_all": True},
         }
         if parent:
             config["settings"]["parent"] = parent
@@ -249,6 +259,18 @@ def documents(root, scope, cases, clauses):
                 for name, keyword in refs
             ],
         }
+        if link:
+            data["link_attributes"] = {
+                link: {
+                    "role": "verifies" if test else "implements",
+                    "include_text": bool(test),
+                    "enabled_by": scope,
+                }
+            }
+        rationale = RATIONALES[int((link or uid)[3:]) - 1]
+        data["rationale"] = (
+            "Exercise this controller decision. " if test else ""
+        ) + rationale
         (root / uid[:3] / f"{uid}.yml").write_text(
             yaml.safe_dump(data), encoding="utf-8"
         )
@@ -272,6 +294,7 @@ def documents(root, scope, cases, clauses):
             name,
         )
     tree = doorstop.build(root=str(root))
+    initialize(tree)
     for uid in order:
         item = tree.find_item(uid)
         item.auto = False

@@ -14,6 +14,7 @@ from doorstop import common, settings
 from doorstop.common import DoorstopError
 from doorstop.core.builder import _get_tree
 from doorstop.core.document import Document
+from doorstop.core.identities import IdentityError
 from doorstop.core.item import Item
 from doorstop.core.types import UID
 
@@ -77,7 +78,13 @@ def create_document(prefix, path, parent=None, tree=None):
 
 
 def add_item(
-    prefix, uid, attrs=None, document=None, request_next_number=None, path=None
+    prefix,
+    uid,
+    attrs=None,
+    document=None,
+    request_next_number=None,
+    path=None,
+    existing=None,
 ):
     """Create a Doorstop document from existing document information.
 
@@ -87,6 +94,7 @@ def add_item(
     :param document: explicit document to add the item
     :param request_next_number: server method to get a document's next number
     :param path: directory for the item (default: the document's directory)
+    :param existing: existing item to update in place during an import
 
     :return: imported Item
 
@@ -102,28 +110,35 @@ def add_item(
 
     # Add an item using the specified UID
     log.info("importing item '{}'...".format(uid))
-    item = Item.new(
-        tree, document, path or document.path, document.root, uid, auto=False
-    )
-    for key, value in (attrs or {}).items():
-        item.set(key, value)
-    item.save()
+    if existing is None:
+        item = Item.new(
+            tree, document, path or document.path, document.root, uid, auto=False
+        )
+    else:
+        if existing.document is not document or existing.uid != uid:
+            raise IdentityError(f"wrong item for update: {uid}")
+        item = existing
+    auto = item.auto
+    item.auto = False
+    try:
+        for key, value in (attrs or {}).items():
+            item.set(key, value)
+        item.save()
+    except Exception:
+        item.load(reload=True)
+        item.auto = auto
+        raise
 
     log.info("imported: {}".format(item))
     return item
 
 
-def _delete_existing(document, uid):
-    """Delete an existing item and return its directory (None if new)."""
+def _existing(document, uid):
+    """Find an imported record without retiring and reissuing its UID."""
     try:
-        item = document.find_item(uid)
+        return document.find_item(uid, include_inactive=True)
     except DoorstopError:
-        log.debug("not yet an item: {}".format(uid))
         return None
-    folder = os.path.dirname(item.path)
-    log.debug("deleting old item: {}".format(uid))
-    item.delete()
-    return folder
 
 
 def _file_yml(path, document, **_):
@@ -140,8 +155,13 @@ def _file_yml(path, document, **_):
     data = common.load_yaml(text, path)
     # Add items
     for uid, attrs in data.items():
-        folder = _delete_existing(document, uid)
-        add_item(document.prefix, uid, attrs=attrs, document=document, path=folder)
+        add_item(
+            document.prefix,
+            uid,
+            attrs=attrs,
+            document=document,
+            existing=_existing(document, uid),
+        )
 
 
 def _file_csv(path, document, delimiter=",", mapping=None):
@@ -303,14 +323,16 @@ def _itemize(header, data, document, mapping=None):
 
         # Convert the row to an item
         if uid and uid != settings.PLACEHOLDER:
-            # Delete the old item
-            folder = _delete_existing(document, uid)
-
-            # Import the item
             try:
                 add_item(
-                    document.prefix, uid, attrs=attrs, document=document, path=folder
+                    document.prefix,
+                    uid,
+                    attrs=attrs,
+                    document=document,
+                    existing=_existing(document, uid),
                 )
+            except IdentityError:
+                raise
             except DoorstopError as exc:
                 log.warning(exc)
 

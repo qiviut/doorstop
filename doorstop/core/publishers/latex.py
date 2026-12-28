@@ -94,6 +94,8 @@ class LaTeXPublisher(BasePublisher):
 
         """
         linkify = kwargs.get("linkify", False)
+        if self.revision:
+            yield r"{\small " + self.revision + r"\par}"
         for item in iter_items(obj):
             heading = "\\" + "sub" * (item.depth - 1) + "section*{"
             heading_level = "\\" + "sub" * (item.depth - 1) + "section{"
@@ -198,6 +200,7 @@ class LaTeXPublisher(BasePublisher):
                     else:
                         yield ""
 
+            yield from self.linked_text(item)
             yield ""  # break between items
 
     def format_attr_list(self, item, linkify):
@@ -543,6 +546,8 @@ class LaTeXPublisher(BasePublisher):
             full=settings.PUBLISH_FULL_TRACEABILITY
         ).__iter__()
         traceability = []
+        if self.revision:
+            traceability.append(r"{\small " + self.revision + r"\par}")
         file = os.path.join(directory, "traceability.tex")
         count = 0
         # Start the table.

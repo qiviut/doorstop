@@ -542,6 +542,16 @@ def _publish(subs, shared):
         choices=["all", "body"],
         help="do not include levels on heading and non-heading or non-heading items",
     )
+    sub.add_argument(
+        "--git-hash",
+        action="store_true",
+        help="show the full Git HEAD and flag uncommitted changes",
+    )
+    sub.add_argument(
+        "--include-linked-text",
+        action="store_true",
+        help="quote parents selected by link_attributes.include_text",
+    )
     sub.add_argument("--template", help="template file", default=None)
     sub.add_argument(
         "--index",

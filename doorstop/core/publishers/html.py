@@ -7,7 +7,6 @@ import re
 
 import bottle
 import markdown
-from bottle import template as bottle_template
 from plantuml_markdown import PlantUMLMarkdownExtension
 
 from doorstop import common, settings
@@ -200,11 +199,17 @@ class HtmlPublisher(MarkdownPublisher):
         has_matrix=False,
     ):
         """Typeset the template."""
-        bottle.TEMPLATE_PATH.insert(0, templatePath)
-        if "baseurl" not in bottle.SimpleTemplate.defaults:
-            bottle.SimpleTemplate.defaults["baseurl"] = ""
-        html = bottle_template(
-            self.template,
+        if self.revision:
+            body = f"<p>{self.revision}</p>\n" + body
+        # Publishing to stdout has no copied template directory. Keep the
+        # search local so subsequent publications cannot inherit custom views.
+        bundled = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", "..", "views")
+        )
+        lookup = [templatePath, bundled] if self.assetsPath else [bundled]
+        template = bottle.SimpleTemplate(name=self.template, lookup=lookup)
+        html = template.render(
+            baseurl=bottle.SimpleTemplate.defaults.get("baseurl", ""),
             body=body,
             toc=toc,
             parent=parent,
@@ -218,11 +223,15 @@ class HtmlPublisher(MarkdownPublisher):
 
     def _matrix_content(self):
         """Yield rows of content for the traceability matrix in csv format."""
-        yield tuple(map(extract_prefix, self.object.documents))
+        yield tuple(map(extract_prefix, self.object.documents)) + (
+            ("Git revision",) if self.revision else ()
+        )
         for row in self.object.get_traceability(
             full=settings.PUBLISH_FULL_TRACEABILITY
         ):
-            yield tuple(map(extract_uid, row))
+            yield tuple(map(extract_uid, row)) + (
+                (self.revision,) if self.revision else ()
+            )
 
     def lines_matrix(self):
         """Traceability table for html output."""
@@ -349,6 +358,8 @@ class HtmlPublisher(MarkdownPublisher):
             )
             yield "\n".join(html.split(os.linesep))
         else:
+            if self.revision:
+                yield f"<p>{self.revision}</p>"
             yield body
 
     def table_of_contents(self, linkify=None, obj=None):

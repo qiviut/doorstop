@@ -26,6 +26,8 @@ def publish(
     matrix=None,
     template=None,
     toc=True,
+    git_hash=False,
+    include_linked_text=False,
     **kwargs,
 ):
     """Publish an object to a given format.
@@ -41,6 +43,8 @@ def publish(
     :param linkify: turn links into hyperlinks (for Markdown, HTML or LaTeX)
     :param index: create an index.html (for HTML)
     :param matrix: create a traceability matrix, traceability.csv
+    :param git_hash: show Git HEAD and flag uncommitted changes
+    :param include_linked_text: quote explicitly selected direct parents
 
     :raises: :class:`doorstop.common.DoorstopError` for unknown file formats
 
@@ -57,6 +61,7 @@ def publish(
     publisher = check(ext, obj=obj)
 
     # Setup publisher.
+    publisher.prepare_sources(git_hash, include_linked_text)
     publisher.setPath(path)
     publisher.setup(linkify, index, matrix)
 
@@ -109,7 +114,9 @@ def publish(
     return path
 
 
-def publish_lines(obj, ext=".txt", publisher=None, **kwargs):
+def publish_lines(
+    obj, ext=".txt", publisher=None, git_hash=False, include_linked_text=False, **kwargs
+):
     """Yield lines for a report in the specified format.
 
     :param obj: Item, list of Items, or Document to publish
@@ -118,6 +125,8 @@ def publish_lines(obj, ext=".txt", publisher=None, **kwargs):
     """
     if not publisher:
         publisher = check(ext, obj=obj)
+    if git_hash or include_linked_text:
+        publisher.prepare_sources(git_hash, include_linked_text)
     gen = publisher.get_line_generator()
     log.debug("yielding {} as lines of {}...".format(obj, ext))
     # Look up child links in the tree's index while publishing every item

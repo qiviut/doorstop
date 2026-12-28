@@ -16,6 +16,7 @@ from doorstop.common import (
     DoorstopWarning,
     import_path_as_module,
 )
+from doorstop.core import identities
 from doorstop.core.base import (
     BaseFileObject,
     BaseValidatable,
@@ -172,6 +173,11 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
     def config_sources(self):
         """Return the document configuration and recursively included files."""
         self.load()
+        if self.root is None:
+            return self._config_sources
+        path = os.path.join(self.root, identities.FILENAME)
+        if os.path.isfile(path) and not os.path.islink(path):
+            return (*self._config_sources, path)
         return self._config_sources
 
     def load(self, reload=False):
@@ -246,8 +252,12 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
             attributes["defaults"] = self._attribute_defaults
         if self._extended_reviewed:
             attributes["reviewed"] = self._extended_reviewed
+        if self._attribute_publish is not None:
+            attributes["publish"] = self._attribute_publish
         if attributes:
             data["attributes"] = attributes
+        if self.extensions:
+            data["extensions"] = self.extensions
         # Dump the data to YAML
         text = self._dump(data)
         # Save the YAML to file
@@ -423,10 +433,9 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
     @property
     def next_number(self):
         """Get the next item number for the document."""
-        try:
-            number = max(self._item_number(item) for item in self) + 1
-        except ValueError:
-            number = 1
+        numbers = (self._uid_number(item.uid) for item in self)
+        historical = (self._uid_number(uid) for uid in identities.allocated(self))
+        number = 1 + max(chain([0], numbers, historical))
         log.debug("next number (local): {}".format(number))
 
         if self.tree and self.tree.request_next_number:
@@ -441,7 +450,7 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
 
         return number
 
-    def _item_number(self, item):
+    def _uid_number(self, uid):
         """Get an item's number, using this document's prefix and separator.
 
         ``UID.split_uid`` has to guess where the prefix ends, so for a prefix
@@ -449,11 +458,11 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
         ``REQ-REQ001`` as the named item ``REQ001`` with number ``-1``. The
         document knows its own prefix, so strip it before reading the number.
         """
-        value = str(item.uid)
+        value = str(uid)
         start = str(self.prefix) + self.sep
         if value.lower().startswith(start.lower()) and value[len(start) :].isdigit():
             return int(value[len(start) :])
-        return item.uid.number
+        return uid.number if uid.prefix == self.prefix else -1
 
     @property
     def skip(self):
@@ -500,6 +509,12 @@ class Document(BaseValidatable, BaseFileObject):  # pylint: disable=R0902
         """
         uid = None
         if name is None:
+            if number and UID(
+                self.prefix, self.sep, number, self.digits
+            ) in identities.allocated(self):
+                raise identities.IdentityError(
+                    f"UID already issued for number {number}"
+                )
             number = max(number or 0, self.next_number)
             log.debug("next number: {}".format(number))
             uid = UID(self.prefix, self.sep, number, self.digits)

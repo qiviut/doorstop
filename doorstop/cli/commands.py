@@ -548,51 +548,40 @@ def run_publish(args, cwd, error, catch=True):
     whole_tree = args.prefix == "all"
     ext = utilities.get_ext(args, error, ".txt", ".html", whole_tree)
 
-    # Get the tree or document
-    document = None
     with utilities.capture(catch=catch) as success:
         publisher.check(ext)
-        tree = _get_tree(args, cwd, load=whole_tree)
-        if not whole_tree:
-            document = tree.find_document(args.prefix)
-
-    if not success:
-        return False
-
-    # Set publishing arguments
-    kwargs = {}
-    if args.width:
-        kwargs["width"] = args.width
-
-    if args.index:
-        kwargs["index"] = True
-
-    # Write to output file(s)
-    if args.path:
-        path = os.path.abspath(os.path.join(cwd, args.path))
-        if whole_tree:
-            msg = "publishing tree to '{}'...".format(path)
-            utilities.show(msg, flush=True)
-            published_path = publisher.publish(
-                tree, path, ext, template=args.template, **kwargs
-            )
+        if args.path:
+            tree = _get_tree(args, cwd, load=whole_tree)
         else:
-            msg = "publishing document {} to '{}'...".format(document, path)
-            utilities.show(msg, flush=True)
+            if whole_tree:
+                error("only single documents can be displayed")
+            # Do not prepend progress messages to a document on stdout.
+            tree = build(cwd=cwd, root=args.project)
+        target = tree if whole_tree else tree.find_document(args.prefix)
+        kwargs = {}
+        if args.width:
+            kwargs["width"] = args.width
+        if args.index:
+            kwargs["index"] = True
+        if args.git_hash:
+            kwargs["git_hash"] = True
+        if args.include_linked_text:
+            kwargs["include_linked_text"] = True
+
+        if args.path:
+            path = os.path.abspath(os.path.join(cwd, args.path))
+            label = "tree" if whole_tree else f"document {target}"
+            utilities.show(f"publishing {label} to '{path}'...", flush=True)
             published_path = publisher.publish(
-                document, path, ext, template=args.template, **kwargs
+                target, path, ext, template=args.template, **kwargs
             )
-        if published_path:
-            utilities.show("published: {}".format(published_path))
+            if published_path:
+                utilities.show("published: {}".format(published_path))
+        else:
+            for line in publisher.publish_lines(target, ext, **kwargs):
+                utilities.show(line)
 
-    # Or, display to standard output
-    else:
-        if whole_tree:
-            error("only single documents can be displayed")
-        for line in publisher.publish_lines(document, ext, **kwargs):
-            utilities.show(line)
-
-    return True
+    return bool(success)
 
 
 def _request_next_number(args):

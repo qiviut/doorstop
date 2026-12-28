@@ -5,12 +5,18 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 import doorstop
+from doorstop.core import identities
+from doorstop.core.policy import check_item, policy
+from doorstop.core.publication import read_git, require_commit
+from doorstop.core.reviews import relationships
 from doorstop.core.verification import (
     check_file,
+    coverage_edges,
     digest,
     read_json,
     test_result,
@@ -43,14 +49,16 @@ def _anchor(path, keyword):
     return (match, None) if match else (None, "keyword not found")
 
 
-def _references(root, item, node, problems):
+def _references(root, item, node, problems, strict=False):
     """Export declared references and locate anchors only after checking bytes."""
     if item.ref:
         node["ref"] = str(item.ref)
+        if strict:
+            problems.append("legacy ref cannot establish source identity")
     if not item.references:
         return
     node["references"] = []
-    required = item.document.extensions.get("item_sha_required", False)
+    required = strict or item.document.extensions.get("item_sha_required", False)
     for reference in item.references:
         entry = {
             key: reference[key]
@@ -102,6 +110,7 @@ def report(root, items, scope=None, rules=None, test_document=None):
     root = Path(root).resolve()
     if test_document is not None and (not scope or not test_document.strip()):
         raise ValueError("test document needs a prefix and scope")
+    rules = policy({} if rules is None else rules, scope, test_document)
     required_ids, tests, passing = set(), set(), set()
     runs: dict = {}
     nodes, edges = [], []
@@ -130,7 +139,7 @@ def report(root, items, scope=None, rules=None, test_document=None):
             "sha256": digest(path),
             "reviewed": data.get("reviewed") == str(item.stamp(links=True)),
         }
-        _references(root, item, node, problems)
+        _references(root, item, node, problems, required and "$profile" in rules)
         nodes.append(node)
         if required:
             graph.add(uid)
@@ -138,26 +147,22 @@ def report(root, items, scope=None, rules=None, test_document=None):
             is_test = str(item.document.prefix) == test_document
             if is_test:
                 tests.add(uid)
-            tracked = set(rules or {})
-            if scope:
-                tracked.add("assurance")
-            for name in sorted(tracked.difference(item.document.extended_reviewed)):
-                problems.append(f"attribute excluded from review {name}")
+            problems.extend(check_item(item, node, rules, scope))
             if not node["reviewed"]:
                 problems.append("unreviewed")
             if item.document.parent and not item.derived and not item.links:
                 problems.append("no parent")
-            for key, allowed in (rules or {}).items():
-                if key not in data or not any(
-                    type(data[key]) is type(v) and data[key] == v for v in allowed
-                ):
-                    problems.append(f"invalid attribute {key}")
             if scope:
                 error = _artifact(
                     root, item.get("assurance"), scope, node, is_test, runs
                 )
                 if error:
                     problems.append(error)
+        try:
+            attributes = relationships(item)
+        except ValueError as exc:
+            problems.append(str(exc))
+            attributes = {}
         for link in item.links:
             parent = index.get(link)
             if parent is None:
@@ -171,6 +176,7 @@ def report(root, items, scope=None, rules=None, test_document=None):
                     "target": target,
                     "label": "traces to",
                     "suspect": suspect,
+                    **({"attributes": attributes[link]} if link in attributes else {}),
                 }
             )
             if required:
@@ -189,7 +195,19 @@ def report(root, items, scope=None, rules=None, test_document=None):
     if test_document:
         if not tests:
             findings.append(f"{test_document}: no active normative tests")
-        for uid in uncovered(required_ids, passing, edges):
+        paths = coverage_edges(edges, tests, scope)
+        if "$profile" in rules:
+            requirements = required_ids - tests
+            if not requirements:
+                findings.append("profile requires active normative requirements")
+            linked = {
+                edge["source"]
+                for edge in paths
+                if not edge["suspect"] and edge["target"] in requirements
+            }
+            for uid in sorted(tests - linked):
+                findings.append(f"{uid}: no applicable requirement link")
+        for uid in uncovered(required_ids, passing, paths):
             if uid not in tests:
                 findings.append(f"{uid}: no passing test trace")
     return {
@@ -197,6 +215,7 @@ def report(root, items, scope=None, rules=None, test_document=None):
         "multigraph": False,
         "graph": {
             "name": "Doorstop",
+            **({"profile": rules["$profile"]} if "$profile" in rules else {}),
             **({"test_document": test_document} if test_document else {}),
             "scope": scope,
             "findings": sorted(findings),
@@ -287,6 +306,69 @@ def changes(before, after):
             yield f"{label}: link changed"
 
 
+def project_report(root, tree, scope=None, rules=None, test_document=None):
+    """Audit the same tree and configuration for the CLI and board exchange."""
+    root = Path(root).resolve()
+    result = report(
+        root, (item for doc in tree for item in doc), scope, rules, test_document
+    )
+    result["graph"]["findings"].extend(str(issue) for issue in identities.issues(tree))
+    sources = {Path(path).resolve() for doc in tree for path in doc.config_sources}
+    if any(not path.is_relative_to(root) for path in sources):
+        raise ValueError("configuration outside the project cannot be baselined")
+    result["graph"]["configuration"] = {
+        path.relative_to(root).as_posix(): digest(path) for path in sorted(sources)
+    }
+    if not any(n["active"] and n["normative"] for n in result["nodes"]):
+        raise ValueError("no active normative items")
+    return result
+
+
+def _git_inspection(args):
+    """Read committed history, rejecting missing paths and partial clones."""
+    root = Path.cwd()
+    git = ["git", "--no-replace-objects", "--literal-pathspecs"]
+    if args.diff:
+        base, head = (require_commit(root, value) for value in args.diff)
+        return subprocess.call(
+            [*git, "diff", "--no-ext-diff", "--no-textconv", base, head, "--"]
+        )
+    if read_git(root, "rev-parse", "--is-shallow-repository").strip() != "false":
+        raise ValueError("complete history requires a non-shallow repository")
+    path = args.history
+    if args.history_uid:
+        item = doorstop.build(root=str(root)).find_item(
+            args.history_uid, include_inactive=True
+        )
+        path = Path(item.path)
+    path = path.resolve()
+    name = path.relative_to(root).as_posix()
+    if (
+        path.is_dir()
+        or not read_git(
+            root, "--literal-pathspecs", "log", "-1", "--format=%H", "--", name
+        ).strip()
+    ):
+        raise ValueError(f"no committed file history for {name}")
+    if read_git(
+        root, "--literal-pathspecs", "status", "--porcelain", "--", name
+    ).strip():
+        print("Warning: local changes are outside committed history.", file=sys.stderr)
+    return subprocess.call(
+        [
+            *git,
+            "log",
+            "--follow",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--format=fuller",
+            "-p",
+            "--",
+            name,
+        ]
+    )
+
+
 def main():
     """Emit JSON or a Git record without checking out another revision."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -296,45 +378,31 @@ def main():
         metavar="PREFIX",
         help="require passing test traces to all active requirements",
     )
-    parser.add_argument("--rules", type=Path, help="JSON attribute allowlists")
+    parser.add_argument(
+        "--rules", type=Path, help="JSON attribute rules and review policy"
+    )
     parser.add_argument(
         "--baseline", type=Path, help="compare with a previously reviewed graph"
     )
     actions = parser.add_mutually_exclusive_group()
+    actions.add_argument(
+        "--history-uid",
+        metavar="UID",
+        help="resolve a current item and follow Git renames",
+    )
     actions.add_argument("--history", type=Path, help="tracked item path")
     actions.add_argument("--diff", nargs=2, metavar=("BASE", "HEAD"))
     args = parser.parse_args()
-    if (args.history or args.diff) and any(
-        option is not None
-        for option in (args.scope, args.rules, args.baseline, args.test_document)
-    ):
-        parser.error("Git inspection cannot run audit checks")
-    if args.history:
-        return subprocess.call(
-            [
-                "git",
-                "--literal-pathspecs",
-                "log",
-                "--follow",
-                "--format=fuller",
-                "-p",
-                "--",
-                str(args.history),
-            ]
-        )
-    if args.diff:
-        for revision in args.diff:
-            if (
-                not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", revision)
-                or subprocess.check_output(
-                    ["git", "cat-file", "-t", revision], text=True
-                ).strip()
-                != "commit"
-            ):
-                parser.error("expected full Git commit IDs")
-        return subprocess.call(
-            ["git", "diff", "--no-ext-diff", "--no-textconv", *args.diff, "--"]
-        )
+    if args.history or args.history_uid or args.diff:
+        if any(
+            option is not None
+            for option in (args.scope, args.rules, args.baseline, args.test_document)
+        ):
+            parser.error("Git inspection cannot run audit checks")
+        try:
+            return _git_inspection(args)
+        except (ValueError, OSError, doorstop.DoorstopError) as exc:
+            parser.error(str(exc))
     if args.scope is not None and not args.scope.strip():
         parser.error("scope cannot be blank")
     if args.test_document is not None and (
@@ -345,27 +413,12 @@ def main():
         rules = read_json(args.rules) if args.rules else {}
     except (OSError, ValueError) as exc:
         parser.error(f"invalid rules: {exc}")
-    if not isinstance(rules, dict) or not all(
-        isinstance(v, list) and v for v in rules.values()
-    ):
-        parser.error("expected a JSON object of nonempty arrays")
     root = Path.cwd()
-    tree = doorstop.build(root=str(root))
-    result = report(
-        root,
-        (item for doc in tree for item in doc),
-        args.scope,
-        rules,
-        args.test_document,
-    )
-    sources = {Path(path).resolve() for doc in tree for path in doc.config_sources}
-    if any(not path.is_relative_to(root) for path in sources):
-        parser.error("configuration outside the project cannot be baselined")
-    result["graph"]["configuration"] = {
-        path.relative_to(root).as_posix(): digest(path) for path in sorted(sources)
-    }
-    if not any(n["active"] and n["normative"] for n in result["nodes"]):
-        parser.error("no active normative items")
+    try:
+        tree = doorstop.build(root=str(root))
+        result = project_report(root, tree, args.scope, rules, args.test_document)
+    except (ValueError, OSError, doorstop.DoorstopError) as exc:
+        parser.error(str(exc))
     if args.baseline:
         try:
             baseline = read_json(args.baseline)

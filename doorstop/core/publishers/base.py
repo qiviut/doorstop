@@ -11,6 +11,8 @@ from markdown import markdown
 
 from doorstop import common
 from doorstop.common import DoorstopError
+from doorstop.core.publication import git_revision
+from doorstop.core.publishers.inclusions import quotations, quote_lines
 from doorstop.core.template import get_template
 from doorstop.core.types import is_tree
 
@@ -31,6 +33,8 @@ class BasePublisher(metaclass=ABCMeta):
         self.object = obj
         self.ext = ext
         self.path = ""
+        self.revision = ""
+        self.quotations: dict = {}
         self.document = None
         self.documentPath = ""
         self.assetsPath = ""
@@ -53,6 +57,18 @@ class BasePublisher(metaclass=ABCMeta):
             "itemize": re_compile(r"^\s*[\*+-]\s"),
             "enumerate": re_compile(r"^\s*\d+\.\s"),
         }
+
+    def prepare_sources(self, git_hash, include_linked_text):
+        """Check all sources and capture Git status before creating output."""
+        self.revision = (
+            git_revision(getattr(self.object, "root", None)) if git_hash else ""
+        )
+        self.quotations = quotations(self.object) if include_linked_text else {}
+
+    def linked_text(self, item):
+        """Render checked, non-recursive parent quotations for this item."""
+        if self.quotations:
+            yield from quote_lines(self.quotations.get(item.uid, ()), self.ext)
 
     def setup(self, linkify, index, matrix):
         """Check and store linkfy, index and matrix settings."""

@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Union
 
 from doorstop import common, settings
 from doorstop.common import DoorstopError, DoorstopWarning
-from doorstop.core import vcs
+from doorstop.core import identities, vcs
 from doorstop.core.base import BaseValidatable
 from doorstop.core.document import Document
 from doorstop.core.item import Item
@@ -113,6 +113,7 @@ class Tree(BaseValidatable):  # pylint: disable=R0902
         self._loaded = False
         self._item_cache: Dict[Union[str, UID], Item] = {}
         self._document_cache: Dict[str, Optional[Document]] = {}
+        self._batch_items: Optional[Dict[UID, Item]] = None
         self._child_index_depth = 0  # open `indexed_child_lookup` scopes
         self._child_index: Optional[Dict[tuple, List[tuple]]] = None
 
@@ -231,6 +232,7 @@ class Tree(BaseValidatable):  # pylint: disable=R0902
                     "The document name is already in use ({}).".format(d.path)
                 )
 
+        first = self.document is None
         document = Document.new(
             self,
             path,
@@ -250,6 +252,13 @@ class Tree(BaseValidatable):  # pylint: disable=R0902
             raise
         else:
             log.info("added to tree: {}".format(document))
+        if first and identities.ledger(document) is None:
+            identities.initialize(self)
+        if identities.ledger(document) is not None:
+            document.extensions["uid_registry"] = True
+            if first or self.document.extensions.get("review_all") is True:
+                document.extensions["review_all"] = True
+            document.save()
         return document
 
     # decorators are applied to methods in the associated classes
@@ -442,6 +451,16 @@ class Tree(BaseValidatable):  # pylint: disable=R0902
         uid = UID(value)
         _kind = (" " + _kind) if _kind else _kind  # for logging messages
         log.debug("looking for{} item '{}'...".format(_kind, uid))
+        if self._child_index_depth:
+            if self._batch_items is None:
+                self._batch_items = {}
+                for document in self:
+                    for candidate in document:
+                        self._batch_items.setdefault(candidate.uid, candidate)
+            match = self._batch_items.get(uid)
+            if match is not None and (include_inactive or match.active):
+                return match
+            raise DoorstopError(UID.UNKNOWN_MESSAGE.format(k=_kind, u=uid))
         try:
             item = self._item_cache[uid]
             if item:
@@ -495,6 +514,7 @@ class Tree(BaseValidatable):  # pylint: disable=R0902
         if not documents:
             yield DoorstopWarning("no documents")
             return
+        yield from identities.issues(self)
         # Stage saved files together and look up child links in an index
         batch = (
             self.vcs.batch_edits()
@@ -514,7 +534,7 @@ class Tree(BaseValidatable):  # pylint: disable=R0902
 
     @contextlib.contextmanager
     def indexed_child_lookup(self):
-        """Look up child links in an index during a batch of reads.
+        """Index parent UIDs and child links during a batch of reads.
 
         The index is a snapshot built on the first lookup and dropped when the
         outermost scope ends. Scopes can be nested. Changes to links made inside
@@ -528,6 +548,7 @@ class Tree(BaseValidatable):  # pylint: disable=R0902
             self._child_index_depth -= 1
             if not self._child_index_depth:
                 self._child_index = None
+                self._batch_items = None
 
     def _find_linking_items(self, uid):
         """Get the items linking to an UID, from an index built once per scope.

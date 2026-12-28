@@ -137,3 +137,20 @@ def uncovered(required, tests, edges):
                 remaining.remove(parent)
                 pending.append(parent)
     return sorted(remaining)
+
+
+def coverage_edges(edges, tests, scope):
+    """Only applicable relationships can support a test or refinement claim."""
+    eligible = []
+    for edge in edges:
+        metadata = edge.get("attributes", {})
+        if metadata.get("enabled_by", scope) != scope:
+            continue
+        roles = (
+            ("verifies",)
+            if edge["source"] in tests
+            else ("implements", "refines", "satisfies")
+        )
+        if "role" not in metadata or metadata["role"] in roles:
+            eligible.append(edge)
+    return eligible

@@ -163,6 +163,11 @@ class TestSection1(TestBase):
         self.doorstop("create A .")
         self.doorstop("create B b --parent A")
 
+        # Reserve the fixture IDs before replacing the generated files.
+        for prefix in ("A", "B"):
+            self.doorstop(f"add {prefix}")
+            self.doorstop(f"add {prefix}")
+
         src = os.path.join(FILES, "A001.txt")
         dst = os.path.join(self.temp, "A001.yml")
         shutil.copy(src, dst)
@@ -190,6 +195,9 @@ class TestSection1(TestBase):
         """Verify clear links is working."""
 
         self.doorstop("create C .")
+
+        for _ in range(3):
+            self.doorstop("add C")
 
         src = os.path.join(FILES, "C001.txt")
         dst = os.path.join(self.temp, "C001.yml")

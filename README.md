@@ -1,10 +1,12 @@
 # Doorstop
 
-[Traceability guide](ASSURANCE.md) · [Beads issue tracker](BEADS.md) · [Contributing](CONTRIBUTING.md)
+[Review and policy guide](REVIEW.md) · [Traceability guide](ASSURANCE.md) · [Beads issue tracker](BEADS.md) · [Contributing](CONTRIBUTING.md)
 
 Audit requirement links, compare reviewed baselines and check evidence for a specific build and target.
 Run `python -m doorstop.assurance --help` after installing from this checkout.
 The [traceability guide](ASSURANCE.md) covers the checks and their limits.
+
+New projects retain issued UIDs and review all custom fields. Follow the [migration guide](IDENTITY.md) and [review workflow](REVIEW.md) for existing projects. See [Isolette](examples/isolette/README.md) for a replay with real Rust test results.
 
 PlantUML source stays local by default. Set `DOORSTOP_PLANTUML_SERVER` before startup only to send diagrams to an approved rendering server.
 

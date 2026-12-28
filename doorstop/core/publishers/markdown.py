@@ -70,6 +70,9 @@ class MarkdownPublisher(BasePublisher):
         :param filenames: list of filenames to add to the index
         :param tree: optional tree to determine index structure
         """
+        if self.revision:
+            yield self.revision
+            yield ""
         if tree:
             yield from self._index_tree(tree, depth=0)
 
@@ -206,6 +209,9 @@ class MarkdownPublisher(BasePublisher):
         """
         linkify = kwargs.get("linkify", False)
         toc = kwargs.get("toc", False)
+        if self.revision:
+            yield self.revision
+            yield ""
         if toc:
             yield self.table_of_contents(linkify=linkify, obj=obj)
 
@@ -394,6 +400,7 @@ class MarkdownPublisher(BasePublisher):
                             yield "| {} | {} |".format(attr, value)
                 if header_printed:
                     yield ""
+            yield from self.linked_text(item)
             yield ""  # break between items
 
 

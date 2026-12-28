@@ -4,6 +4,7 @@
 
 from doorstop import common, settings
 from doorstop.common import DoorstopError, DoorstopInfo, DoorstopWarning
+from doorstop.core.reviews import full_review, relationships
 from doorstop.core.types import UID, Stamp
 
 log = common.logger(__name__)
@@ -86,6 +87,12 @@ class ItemValidator:
         if not item.normative and item.links:
             yield DoorstopWarning("non-normative, but has links")
 
+        if "link_attributes" in item.extended:
+            try:
+                relationships(item)
+            except ValueError as exc:
+                yield DoorstopError(str(exc))
+
         # Check links against the document
         yield from self._get_issues_document(item, item.document, skip)
 
@@ -100,7 +107,7 @@ class ItemValidator:
         if not item.reviewed:
             if settings.CHECK_REVIEW_STATUS:
                 if not item.is_reviewed():
-                    if settings.REVIEW_NEW_ITEMS:
+                    if settings.REVIEW_NEW_ITEMS and not full_review(item):
                         item.review()
                     else:
                         yield DoorstopInfo("needs initial review")
@@ -173,9 +180,10 @@ class ItemValidator:
                     msg = "linked to non-normative item: {}".format(parent)
                     yield DoorstopWarning(msg)
                 # check the link status
-                if uid.stamp == Stamp(True):
-                    uid.stamp = parent.stamp()
-                elif not str(uid.stamp) and settings.STAMP_NEW_LINKS:
+                if not full_review(item) and (
+                    uid.stamp == Stamp(True)
+                    or (not str(uid.stamp) and settings.STAMP_NEW_LINKS)
+                ):
                     uid.stamp = parent.stamp()
                 elif uid.stamp != parent.stamp():
                     if settings.CHECK_SUSPECT_LINKS:
