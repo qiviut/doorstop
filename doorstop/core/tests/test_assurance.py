@@ -198,3 +198,25 @@ def test_sample_validator_preserves_external_changes(tmp_path):
     assert "digest mismatch" in str(warnings[0])
     assert artifact.read_bytes() == b"external change"
     assert Path(item.path).read_bytes() == original_item
+
+
+def test_reviewed_fields_round_trip_without_whitespace_changes(tmp_path):
+    """Long machine-readable strings must survive the YAML literal block format."""
+    parent, child, _ = project(tmp_path)
+    record = {
+        "scope": "isolette/" + "1" * 40 + "/x86_64-unknown-linux-gnu/rust/manual",
+        "path": "crates/" + "long_module/" * 8 + "src/component.rs",
+        "test": "test::" + "manual_GUMBOX_unit_tests::" * 2 + "test_compute_REQ_MHS_2",
+        "notes": ["  preserve this\nexact text\n\n", " x " * 50],
+    }
+    parent.set("assurance", record)
+    parent.review()
+    child.link(parent.uid)
+    child.clear()
+    child.review()
+    for _ in range(2):
+        tree = doorstop.build(root=str(tmp_path))
+        parent, child = (tree.find_item(uid) for uid in ("REQ001", "REQ002"))
+        assert parent.get("assurance") == record
+        assert parent.reviewed and child.cleared and child.reviewed
+        parent.save()

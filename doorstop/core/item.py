@@ -40,7 +40,8 @@ def _convert_to_yaml(indent, prefix, value):
     if isinstance(value, str):
         length = indent + prefix + len(value)
         if length > settings.MAX_LINE_LENGTH or "\n" in value:
-            value = Text.save_text(value.strip())
+            # Extended attributes can contain exact paths, scopes and test IDs.
+            value = Text.save_text(value, end="")
         else:
             value = str(value)  # line is short enough as a string
     elif isinstance(value, list):

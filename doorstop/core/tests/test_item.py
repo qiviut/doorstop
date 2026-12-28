@@ -61,24 +61,24 @@ text: |
 """.lstrip()
 
 YAML_STRING_ATTRIBUTES = """
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: |
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: |-
   b
 active: true
 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc: d
 derived: false
-e: |
+e: |-
   fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 g: hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
 header: ''
 i:
-  jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj: |
+  jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj: |-
     k
   llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll: m
-  n: |
+  n: |-
     ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
   p: qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq
   r:
-  - |
+  - |-
     ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
   - ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt
 level: 1.0
