@@ -52,10 +52,73 @@ Both options apply to every active normative item. Scope requires one repository
 An absent or mismatched scope stays unknown. A matching digest establishes byte identity only.
 A reviewer must still decide what was observed, whether it passed, and whether it supports the claim.
 Keep expectations, measurements and decisions distinct in the evidence package.
+Older saves could append a newline to long custom strings. The writer now
+preserves their exact content. Check existing scope, path and test fields
+against their originals before correcting and reviewing affected items.
+
+## Named test evidence and coverage
+
+Use the exact test document prefix and the expected scope. See the
+[Isolette replay](examples/isolette/README.md) for an executable Rust example.
+
+```sh
+python -m doorstop.assurance --scope build-42/host/unit --test-document TST > trace.json
+```
+
+Add the full runner name to the reviewed declaration of each active normative test.
+The SHA-256 identifies a UTF-8 JSON run record in the project.
+
+```yaml
+assurance:
+  scope: build-42/host/unit
+  path: evidence/run.json
+  sha256: "<run record SHA-256>"
+  test: "suite::module::test_lower_limit"
+```
+
+A runner adapter produces the record. Use actual digests for every input and the raw log.
+
+```json
+{
+  "scope": "build-42/host/unit",
+  "exit_code": 0,
+  "log": {"path": "evidence/tests.log", "sha256": "<log SHA-256>"},
+  "inputs": {"src/controller.rs": "<input SHA-256>", "tests/host.rs": "<input SHA-256>"},
+  "tests": [
+    {"item": "TST001", "name": "suite::module::test_lower_limit", "status": "passed"}
+  ]
+}
+```
+
+With `--scope`, the presence of `assurance.test` triggers result checks. The scope,
+item UID and full test name must match. The audit checks the log and all declared
+input digests. The input map must be nonempty. Each name and item can occur only
+once per run. A nonzero exit, missing result, duplicate binding, skip or failure
+invalidates the run. Only the exact status `passed` counts. Inspect
+`artifact_status` for byte identity and `test_status` for the named outcome.
+
+With `--test-document`, each active normative item in that document needs a
+named result. Every other active normative item needs a path from a passing
+test along current links through active normative items. A missing test
+document also fails. Use a protected baseline as well to detect changes that
+leave an alternate path intact.
+
+The audit reads evidence without invoking a runner. Trust in the runner,
+adapter, input inventory and stored record still needs independent review.
+The Isolette checker additionally compares the entire selected result list
+against Rust's original output. A path proves trace connectivity only. Review
+whether the test exercises the claim, including its preconditions and oracle.
+
+## Baselines
 
 For drift checks, add `--baseline approved.json` using a separately protected, reviewed,
 finding-free prior report with the same scope. This compares paths and complete item bytes, including
 unconfigured attributes and whitespace. New and deleted items also fail the gate.
+The comparison includes all exported node and edge fields, their directed endpoints,
+graph metadata and the test document. Node and edge order may change. Repeated IDs,
+duplicate links and dangling endpoints invalidate a baseline. Deltas describe
+changes from the supplied baseline to the current project. For example, a baseline
+with a deleted link will report that the current project adds that link.
 Review intentional changes without the old baseline before approving a replacement.
 Baselines include the parsed rule set and file digests of document configurations and nested
 YAML includes. A missing fingerprint on a legacy report counts as drift. Regenerate it only
@@ -65,6 +128,10 @@ after independent review. Review toolchain and extension code changes separately
 
 The audit verifies every file with a stored `references[].sha` against its SHA-256 digest.
 When a document enables `extensions.item_sha_required`, an absent digest also fails the audit.
+A keyword in a hashed reference must resolve to one UTF-8 source line using
+Doorstop's keyword boundaries. A unique match adds a one-based `line` to
+the exported reference. The audit retains path, type, keyword, stored SHA-256 and
+legacy `ref` when declared. It leaves unhashed optional references unresolved.
 These checks apply to active normative items even without `--scope`. A matching file alone
 does not establish the build, target or outcome. Use scoped evidence for those claims.
 

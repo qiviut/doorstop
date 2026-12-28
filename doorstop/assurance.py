@@ -9,15 +9,13 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 import doorstop
-
-
-def digest(path):
-    """Fingerprint all source bytes, including unconfigured custom attributes."""
-    fingerprint = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            fingerprint.update(block)
-    return fingerprint.hexdigest()
+from doorstop.core.verification import (
+    check_file,
+    digest,
+    read_json,
+    test_result,
+    uncovered,
+)
 
 
 def evidence(root, record, scope):
@@ -27,25 +25,41 @@ def evidence(root, record, scope):
     return check_file(root, record.get("path"), record.get("sha256"))
 
 
-def check_file(root, name, expected):
-    """Check one file under the project root, without altering the source."""
-    if not isinstance(name, str) or not name or Path(name).is_absolute():
-        return "invalid evidence path"
+def _anchor(path, keyword):
+    """Require one unambiguous Doorstop keyword location in the reviewed file."""
+    if not isinstance(keyword, str) or not keyword.strip():
+        return None, "invalid keyword"
+    pattern = re.compile(r"(\b|\W)" + re.escape(keyword) + r"(\b|\W)")
+    match = None
     try:
-        path = (root / name).resolve()
-        if not path.is_relative_to(root) or not path.is_file():
-            return "missing or external evidence"
-        if digest(path) != expected:
-            return "evidence digest mismatch"
-    except (OSError, ValueError, RuntimeError):
-        return "unreadable evidence"
-    return None
+        with path.open(encoding="utf-8") as source:
+            for number, line in enumerate(source, 1):
+                if pattern.search(line):
+                    if match is not None:
+                        return None, "ambiguous keyword"
+                    match = number
+    except (OSError, UnicodeError):
+        return None, "unreadable keyword source"
+    return (match, None) if match else (None, "keyword not found")
 
 
-def reference_issues(root, item):
-    """Verify native reference hashes without refreshing the review stamp."""
+def _references(root, item, node, problems):
+    """Export declared references and locate anchors only after checking bytes."""
+    if item.ref:
+        node["ref"] = str(item.ref)
+    if not item.references:
+        return
+    node["references"] = []
     required = item.document.extensions.get("item_sha_required", False)
-    for reference in item.references or []:
+    for reference in item.references:
+        entry = {
+            key: reference[key]
+            for key in ("type", "path", "keyword", "sha")
+            if key in reference
+        }
+        node["references"].append(entry)
+        if not item.active or not item.normative:
+            continue
         if not required and "sha" not in reference:
             continue
         name = reference.get("path")
@@ -53,13 +67,43 @@ def reference_issues(root, item):
         error = (
             check_file(root, name, expected) if expected else "missing reference digest"
         )
+        if not error and reference.get("keyword") is not None:
+            line, error = _anchor(root / name, reference["keyword"])
+            if line:
+                entry["line"] = line
         if error:
-            yield f"{name}: {error}"
+            problems.append(f"{name}: {error}")
 
 
-def report(root, items, scope=None, rules=None):
+def reference_issues(root, item):
+    """Return file and keyword findings for the sample item validator."""
+    problems: list[str] = []
+    _references(root, item, {}, problems)
+    return problems
+
+
+def _artifact(root, record, scope, node, require_test, cache):
+    """Attach a scoped declaration with a separate result for a named test."""
+    error = evidence(root, record, scope)
+    node["artifact_status"] = error or "digest matched"
+    if error:
+        return error
+    node["artifact"] = {
+        k: record[k] for k in ("path", "scope", "sha256", "test") if k in record
+    }
+    if require_test or "test" in record:
+        error = test_result(root, record, node["id"], cache)
+        node["test_status"] = error or "passed"
+    return error
+
+
+def report(root, items, scope=None, rules=None, test_document=None):
     """Preserve authored links independently of declared evidence."""
     root = Path(root).resolve()
+    if test_document is not None and (not scope or not test_document.strip()):
+        raise ValueError("test document needs a prefix and scope")
+    required_ids, tests, passing = set(), set(), set()
+    runs: dict = {}
     nodes, edges = [], []
     findings: list[str] = []
     index = {}
@@ -75,7 +119,7 @@ def report(root, items, scope=None, rules=None):
         path = Path(item.path).resolve()
         data = item.data
         required = item.active and item.normative
-        problems = []
+        problems: list[str] = []
         node = {
             "id": uid,
             "label": uid,
@@ -86,10 +130,14 @@ def report(root, items, scope=None, rules=None):
             "sha256": digest(path),
             "reviewed": data.get("reviewed") == str(item.stamp(links=True)),
         }
+        _references(root, item, node, problems)
         nodes.append(node)
         if required:
             graph.add(uid)
-            problems.extend(reference_issues(root, item))
+            required_ids.add(uid)
+            is_test = str(item.document.prefix) == test_document
+            if is_test:
+                tests.add(uid)
             tracked = set(rules or {})
             if scope:
                 tracked.add("assurance")
@@ -105,15 +153,11 @@ def report(root, items, scope=None, rules=None):
                 ):
                     problems.append(f"invalid attribute {key}")
             if scope:
-                record = item.get("assurance")
-                error = evidence(root, record, scope)
-                node["artifact_status"] = error or "digest matched"
+                error = _artifact(
+                    root, item.get("assurance"), scope, node, is_test, runs
+                )
                 if error:
                     problems.append(error)
-                else:
-                    node["artifact"] = {
-                        k: record[k] for k in ("path", "scope", "sha256")
-                    }
         for link in item.links:
             parent = index.get(link)
             if parent is None:
@@ -135,16 +179,25 @@ def report(root, items, scope=None, rules=None):
                     problems.append(f"inactive or nonnormative parent {target}")
                 if suspect:
                     problems.append(f"suspect parent {target}")
+        if uid in tests and not problems:
+            passing.add(uid)
         findings.extend(f"{uid}: {problem}" for problem in problems)
     try:
         graph.prepare()
     except CycleError as exc:
         findings.append("cycle: " + " -> ".join(exc.args[1]))
+    if test_document:
+        if not tests:
+            findings.append(f"{test_document}: no active normative tests")
+        for uid in uncovered(required_ids, passing, edges):
+            if uid not in tests:
+                findings.append(f"{uid}: no passing test trace")
     return {
         "directed": True,
         "multigraph": False,
         "graph": {
             "name": "Doorstop",
+            **({"test_document": test_document} if test_document else {}),
             "scope": scope,
             "findings": sorted(findings),
             "rules_sha256": hashlib.sha256(
@@ -156,33 +209,93 @@ def report(root, items, scope=None, rules=None):
     }
 
 
-def changes(before, after):
-    """Identify changed, added, moved and removed files by stable UID."""
+def _canonical(value):
+    """Compare JSON by type and value, independent of object key order."""
+    return json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":"))
 
-    def inventory(snapshot):
-        entries = {n["id"]: (n["path"], n["sha256"]) for n in snapshot["nodes"]}
-        if not entries or len(entries) != len(snapshot["nodes"]):
-            raise ValueError("empty or ambiguous inventory")
-        return entries
 
-    if before["graph"].get("rules_sha256") != after["graph"]["rules_sha256"]:
+def _inventory(snapshot):
+    """Validate identities before indexing, so duplicates cannot be discarded."""
+    nodes = {}
+    edges = {}
+    if not isinstance(snapshot.get("nodes"), list) or not snapshot["nodes"]:
+        raise ValueError("empty or invalid node inventory")
+    for node in snapshot["nodes"]:
+        uid = node.get("id") if isinstance(node, dict) else None
+        if not isinstance(uid, str) or not uid:
+            raise ValueError("invalid node identity")
+        if uid in nodes:
+            raise ValueError(f"duplicate node {uid}")
+        nodes[uid] = node
+    if not isinstance(snapshot.get("edges"), list):
+        raise TypeError("invalid link inventory")
+    for edge in snapshot["edges"]:
+        if not isinstance(edge, dict):
+            raise TypeError("invalid link record")
+        pair = edge.get("source"), edge.get("target")
+        if not all(isinstance(uid, str) and uid in nodes for uid in pair):
+            raise ValueError("invalid or missing link endpoint")
+        if pair in edges:
+            raise ValueError(f"duplicate link {pair[0]} -> {pair[1]}")
+        edges[pair] = edge
+    return nodes, edges
+
+
+def _graph_changes(before, after):
+    """Compare graph attributes separately from the current audit findings."""
+    if any(before.get(flag) is not after[flag] for flag in ("directed", "multigraph")):
+        yield "graph structure changed"
+    previous, current = before["graph"], after["graph"]
+    if previous.get("rules_sha256") != current["rules_sha256"]:
         yield "audit rules changed"
-    if before["graph"].get("configuration") != after["graph"].get("configuration"):
+    if _canonical(previous.get("configuration")) != _canonical(
+        current.get("configuration")
+    ):
         yield "document configuration changed"
-    previous, current = inventory(before), inventory(after)
+    if _canonical(previous.get("test_document")) != _canonical(
+        current.get("test_document")
+    ):
+        yield "test document changed"
+    ignored = {"findings", "rules_sha256", "configuration", "test_document"}
+    old = {k: v for k, v in previous.items() if k not in ignored}
+    new = {k: v for k, v in current.items() if k not in ignored}
+    if _canonical(old) != _canonical(new):
+        yield "graph attributes changed"
+
+
+def changes(before, after):
+    """Compare file identities, exported data and directed links by stable UID."""
+    previous, old_links = _inventory(before)
+    current, new_links = _inventory(after)
+    yield from _graph_changes(before, after)
     for uid in sorted(previous.keys() | current.keys()):
         if uid not in current:
             yield f"{uid}: removed"
         elif uid not in previous:
             yield f"{uid}: added"
-        elif current[uid] != previous[uid]:
+        elif any(previous[uid].get(k) != current[uid][k] for k in ("path", "sha256")):
             yield f"{uid}: changed"
+        elif _canonical(previous[uid]) != _canonical(current[uid]):
+            yield f"{uid}: exported attributes changed"
+    for pair in sorted(old_links.keys() | new_links.keys()):
+        label = f"{pair[0]} -> {pair[1]}"
+        if pair not in new_links:
+            yield f"{label}: link removed"
+        elif pair not in old_links:
+            yield f"{label}: link added"
+        elif _canonical(old_links[pair]) != _canonical(new_links[pair]):
+            yield f"{label}: link changed"
 
 
 def main():
     """Emit JSON or a Git record without checking out another revision."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scope", help="require matching artifact records")
+    parser.add_argument(
+        "--test-document",
+        metavar="PREFIX",
+        help="require passing test traces to all active requirements",
+    )
     parser.add_argument("--rules", type=Path, help="JSON attribute allowlists")
     parser.add_argument(
         "--baseline", type=Path, help="compare with a previously reviewed graph"
@@ -192,7 +305,8 @@ def main():
     actions.add_argument("--diff", nargs=2, metavar=("BASE", "HEAD"))
     args = parser.parse_args()
     if (args.history or args.diff) and any(
-        option is not None for option in (args.scope, args.rules, args.baseline)
+        option is not None
+        for option in (args.scope, args.rules, args.baseline, args.test_document)
     ):
         parser.error("Git inspection cannot run audit checks")
     if args.history:
@@ -223,14 +337,27 @@ def main():
         )
     if args.scope is not None and not args.scope.strip():
         parser.error("scope cannot be blank")
-    rules = json.loads(args.rules.read_text(encoding="utf-8")) if args.rules else {}
+    if args.test_document is not None and (
+        not args.scope or not args.test_document.strip()
+    ):
+        parser.error("--test-document requires a prefix and --scope")
+    try:
+        rules = read_json(args.rules) if args.rules else {}
+    except (OSError, ValueError) as exc:
+        parser.error(f"invalid rules: {exc}")
     if not isinstance(rules, dict) or not all(
         isinstance(v, list) and v for v in rules.values()
     ):
         parser.error("expected a JSON object of nonempty arrays")
     root = Path.cwd()
     tree = doorstop.build(root=str(root))
-    result = report(root, (item for doc in tree for item in doc), args.scope, rules)
+    result = report(
+        root,
+        (item for doc in tree for item in doc),
+        args.scope,
+        rules,
+        args.test_document,
+    )
     sources = {Path(path).resolve() for doc in tree for path in doc.config_sources}
     if any(not path.is_relative_to(root) for path in sources):
         parser.error("configuration outside the project cannot be baselined")
@@ -240,12 +367,15 @@ def main():
     if not any(n["active"] and n["normative"] for n in result["nodes"]):
         parser.error("no active normative items")
     if args.baseline:
-        baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
-        if baseline["graph"]["scope"] != args.scope:
-            parser.error("baseline scope mismatch")
-        if baseline["graph"]["findings"]:
-            parser.error("baseline has unresolved findings")
-        result["graph"]["findings"].extend(changes(baseline, result))
+        try:
+            baseline = read_json(args.baseline)
+            if baseline["graph"]["scope"] != args.scope:
+                parser.error("baseline scope mismatch")
+            if baseline["graph"]["findings"] != []:
+                parser.error("baseline has unresolved findings")
+            result["graph"]["findings"].extend(changes(baseline, result))
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            parser.error(f"invalid baseline: {exc}")
     print(json.dumps(result, indent=2, sort_keys=True))
     return int(bool(result["graph"]["findings"]))
 
