@@ -6,6 +6,7 @@
 
 import os
 import unittest
+from pathlib import Path
 from secrets import token_hex
 from shutil import rmtree
 from unittest import mock
@@ -22,6 +23,7 @@ from doorstop.core.tests import (
     MockDataMixIn,
     MockDocument,
     MockItem,
+    MockItemAndVCS,
 )
 from doorstop.core.tests.helpers import on_error_with_retry
 from doorstop.core.types import UID
@@ -232,6 +234,27 @@ class TestModule(MockDataMixIn, unittest.TestCase):
         with open(path, "r") as file:
             expected_content = file.read()
         self.assertEqual(expected_content, result_content)
+
+    @patch.object(HtmlPublisher, "EXTENSIONS", ("markdown.extensions.extra",))
+    def test_tutorial_diagram_without_server(self):
+        """Keep TUT017's math and code examples outside the offline diagram."""
+        path = Path(ROOT, "reqs", "tutorial", "TUT017.yml")
+        item = MockItemAndVCS("TUT017.yml", _file=path.read_text(encoding="utf-8"))
+        html = "\n".join(publisher.publish_lines(item, ".html"))
+        self.assertIn('<code class="language-plantuml">@startuml', html)
+        self.assertIn("[*] -&gt; State1", html)
+        self.assertIn("<h3>Math LaTex</h3>", html)
+        self.assertIn("<h4>Inline Math</h4>", html)
+        self.assertIn("<h3>Code blocks</h3>", html)
+        self.assertIn('<code class="language-python">def fibonacci', html)
+
+    @patch.object(HtmlPublisher, "EXTENSIONS", ("markdown.extensions.extra",))
+    def test_diagram_fence_inside_literal_example(self):
+        """Allow documentation to quote a diagram's original formatting options."""
+        item = MockItemAndVCS("TUT018.yml", _file="level: 1")
+        item.text = '````text\n```plantuml format="png"\n```\n````'
+        html = "\n".join(publisher.publish_lines(item, ".html"))
+        self.assertIn("```plantuml format=&quot;png&quot;", html)
 
     def test_lines_html_item(self):
         """Verify HTML can be published from an item."""

@@ -76,3 +76,17 @@ names, abbreviated revisions and non-commit objects, and reads both snapshots
 without changing the checkout. Uncommitted edits are excluded. Binary changes
 are identified by Git. A report may contain sensitive file contents from
 any directory in the repository. Check its audience before sharing.
+
+## Check the review copy
+
+Without a configured PlantUML server, HTML shows diagrams as literal source.
+Offline publication keeps subsequent headings and code samples separate from
+the diagram. If you configure a server, choose one approved to receive the
+project's diagram content.
+
+When publishing the whole tree, compare the HTML export's traceability CSV
+with the LaTeX matrix. The LaTeX table uses the document prefixes as headers,
+including on continued pages, and retains all paths. The CSV has a separate
+revision column when requested. LaTeX prints the revision before the table.
+Inspect the generated documents, included assets and supported rendering
+tools before distributing a PDF.

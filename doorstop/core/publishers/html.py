@@ -23,6 +23,27 @@ from doorstop.core.types import is_item, iter_items
 log = common.logger(__name__)
 
 
+def _offline_diagrams(lines):
+    """Let Markdown display PlantUML source when no diagram renderer is active.
+
+    The renderer accepts options after the language name. Standard fenced
+    Markdown mistakes that opening line for prose and the closing fence for
+    the start of a new block. Leave examples inside longer fences alone.
+    """
+    fence = None
+    for line in lines:
+        if fence:
+            if line.rstrip() == fence:
+                fence = None
+        else:
+            opening = re.match(r"^(`{3,}|~{3,})(.*)$", line)
+            if opening:
+                fence, info = opening.groups()
+                if re.match(r"^\s*plantuml\s+", info, re.IGNORECASE):
+                    line = fence + "plantuml"
+        yield line
+
+
 class HtmlPublisher(MarkdownPublisher):
     """HTML publisher."""
 
@@ -309,7 +330,12 @@ class HtmlPublisher(MarkdownPublisher):
             )
 
         # Generate HTML
-        text = "\n".join(self._lines_markdown(obj, linkify=linkify, to_html=True))
+        lines = self._lines_markdown(obj, linkify=linkify, to_html=True)
+        if not any(
+            isinstance(ext, PlantUMLMarkdownExtension) for ext in self.EXTENSIONS
+        ):
+            lines = _offline_diagrams(lines)
+        text = "\n".join(lines)
         # We need to handle escaped back-ticks before we pass the text to markdown.
         text = text.replace("\\`", "##!!TEMPINLINE!!##")
         body_to_check = markdown.markdown(text, extensions=self.EXTENSIONS).splitlines()

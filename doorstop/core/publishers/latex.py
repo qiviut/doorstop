@@ -542,26 +542,18 @@ class LaTeXPublisher(BasePublisher):
     def create_matrix(self, directory):
         """Create a traceability table for LaTeX."""
         # Setup.
-        table = self.object.get_traceability(
-            full=settings.PUBLISH_FULL_TRACEABILITY
-        ).__iter__()
+        table = self.object.get_traceability(full=settings.PUBLISH_FULL_TRACEABILITY)
         traceability = []
         if self.revision:
             traceability.append(r"{\small " + self.revision + r"\par}")
         file = os.path.join(directory, "traceability.tex")
-        count = 0
-        # Start the table.
-        table_start = "\\begin{longtable}{"
-        table_head = ""
-        header_data = table.__next__()
-        for column in header_data:
-            count = count + 1
-            table_start = table_start + "|l"
-            if len(table_head) > 0:
-                table_head = table_head + " & "
-            table_head = table_head + "\\textbf{" + str(column) + "}"
-        table_start = table_start + "|}"
-        table_head = table_head + "\\\\"
+        # Tree.get_traceability returns only data, in document order.
+        prefixes = [extract_prefix(doc) for doc in self.object.documents]
+        count = len(prefixes)
+        table_start = r"\begin{longtable}{" + "|l" * count + "|}"
+        table_head = (
+            " & ".join(r"\textbf{" + str(prefix) + "}" for prefix in prefixes) + r"\\"
+        )
         traceability.append(table_start)
         traceability.append(
             "\\caption{Traceability matrix.}\\label{tbl:trace}\\zlabel{tbl:trace}\\\\"
@@ -586,16 +578,11 @@ class LaTeXPublisher(BasePublisher):
         traceability.append("\\endlastfoot")
         # Add rows.
         for row in table:
-            row_text = ""
-            for column in row:
-                if len(row_text) > 0:
-                    row_text = row_text + " & "
-                if column:
-                    row_text = row_text + "\\hyperref[{u}]{{{u}}}".format(u=str(column))
-                else:
-                    row_text = row_text + " "
-            row_text = row_text + "\\\\"
-            traceability.append(row_text)
+            cells = [
+                r"\hyperref[{u}]{{{u}}}".format(u=item.uid) if item else " "
+                for item in row
+            ]
+            traceability.append(" & ".join(cells) + r"\\")
             traceability.append(self.HLINE)
         # End the table.
         traceability.append(self.END_LONGTABLE)

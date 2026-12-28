@@ -13,6 +13,7 @@ from doorstop import publish_diff
 from doorstop.common import DoorstopError
 from doorstop.core import publisher
 from doorstop.core.publication import git_revision, require_commit
+from doorstop.core.publishers.latex import LaTeXPublisher
 
 
 def git(repo, *args):
@@ -229,3 +230,21 @@ def test_untracked_and_staged_work_is_labelled(project):
     assert git_revision(root) == expected
     git(root, "add", "new.txt")
     assert git_revision(root) == expected
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_latex_matrix_uses_document_headers_and_keeps_first_path(
+    project, tmp_path, monkeypatch, empty
+):
+    _, _, tree = project
+    if empty:
+        monkeypatch.setattr(tree, "get_traceability", lambda full: [])
+    LaTeXPublisher(tree, ".tex").create_matrix(tmp_path)
+    matrix = (tmp_path / "traceability.tex").read_text(encoding="utf-8")
+    headers = r"\textbf{REQ} & \textbf{SWR} & \textbf{TST}\\"
+    assert matrix.count(headers) == 2
+    assert "None" not in matrix
+    cells = " & ".join(
+        rf"\hyperref[{uid}]{{{uid}}}" for uid in ["REQ001", "SWR001", "TST001"]
+    )
+    assert matrix.count(cells) == (0 if empty else 1)
